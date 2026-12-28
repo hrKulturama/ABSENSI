@@ -65,6 +65,10 @@ Diputuskan 2026-09-22, sadar — bukan kelupaan atau technical debt yang belum s
 
 Di frontend (`app.js`), satu-satunya jalur `submitAbsensi()` mengarah ke `SCRIPT_URL`. Tidak ada sisa kode yang masih memanggil `VERCEL_BACKEND_URL` untuk aksi ini.
 
+## Catatan: layar izin kamera + lokasi (frontend saja)
+
+Layar sambutan `#izinGate` (`index.html`, logikanya `cekIzinPertama()` / `izinMinta()` di `app.js`) muncul SEKALI setelah login pertama di sebuah HP, untuk meminta izin kamera lalu lokasi lewat tombol "Izinkan". Tidak ada perubahan backend dan tidak ada endpoint baru. Penanda "sudah ditampilkan" disimpan di `localStorage` (`absensi_izin_v1`); kalau Permissions API bilang kamera dan lokasi sudah `granted`, layarnya tidak ditampilkan sama sekali. Permintaan izin di alur absen (`getLocation()`, `startCamera()`) tidak diubah. Tidak ada izin "foto/galeri" karena web tidak punya izin itu — foto absen diambil lewat kamera.
+
 ## Aturan wajib ke depannya
 
 **Kalau ada endpoint yang dipindah backend-nya (Apps Script ↔ Vercel), file ini WAJIB diupdate di commit yang sama — jangan dipisah, jangan ditunda.**

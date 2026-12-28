@@ -52,6 +52,45 @@
   </div>
 </div>
 
+<!-- Layar sambutan izin kamera + lokasi. Muncul SEKALI setelah login pertama
+     (diatur cekIzinPertama() di app.js). Sengaja di LUAR .app-shell dan semua
+     .page, jadi position:fixed-nya aman dari transform animasi .page.active. -->
+<div class="app-gate izin-gate" id="izinGate" role="dialog" aria-modal="true" aria-labelledby="izinJudul">
+  <div class="app-gate-inner">
+    <div class="app-gate-brand">
+      <span class="emoji">🔐</span>
+      <div class="title" id="izinJudul">Izinkan akses dulu</div>
+    </div>
+
+    <div class="card">
+      <p class="info-text">Biar absen lancar, app butuh dua izin ini. Munculnya cuma sekali.</p>
+
+      <div class="izin-row">
+        <span class="izin-ikon">📷</span>
+        <div class="izin-teks">
+          <div class="izin-nama">Kamera</div>
+          <div class="izin-desc">Buat foto dan scan QR absen</div>
+        </div>
+        <span class="izin-status" id="izinStatusKamera"></span>
+      </div>
+
+      <div class="izin-row">
+        <span class="izin-ikon">📍</span>
+        <div class="izin-teks">
+          <div class="izin-nama">Lokasi</div>
+          <div class="izin-desc">Buat memastikan kamu absen dari kantor</div>
+        </div>
+        <span class="izin-status" id="izinStatusLokasi"></span>
+      </div>
+
+      <div id="izinPetunjuk"></div>
+
+      <button class="btn" id="izinBtnUtama" onclick="izinMinta()">Izinkan</button>
+      <button class="btn btn-secondary" id="izinBtnLewati" onclick="izinTutup()">Nanti saja</button>
+    </div>
+  </div>
+</div>
+
 <div class="app-shell">
 
 <!-- BOTTOM NAV -->

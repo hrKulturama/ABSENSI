@@ -426,6 +426,139 @@ function bukaGerbangApp() {
   sessionStorage.setItem('app_gate_unlocked', '1');
   document.getElementById('appGate').classList.remove('active');
   terapkanRoleKeUI();
+  cekIzinPertama();
+}
+
+// =====================================================================
+// ===== LAYAR IZIN KAMERA + LOKASI (sekali, setelah login pertama) ====
+// =====================================================================
+// Cuma frontend. Layar ini TIDAK menggantikan permintaan izin di alur absen
+// (getLocation / startCamera tetap jalan seperti biasa) — ini cuma supaya
+// pop-up izin muncul di awal, bukan tiba-tiba pas lagi mau absen.
+// Izin foto sengaja gak ada: foto absen diambil lewat kamera, dan web gak
+// punya izin "galeri" terpisah.
+
+const IZIN_FLAG_KEY = 'absensi_izin_v1';
+
+function izinSudahDitandai() {
+  try { return localStorage.getItem(IZIN_FLAG_KEY) === '1'; } catch (e) { return false; }
+}
+function izinTandai() {
+  try { localStorage.setItem(IZIN_FLAG_KEY, '1'); } catch (e) { /* storage gagal: app tetap jalan */ }
+}
+
+// true kalau Permissions API bilang izin ini sudah 'granted'. Di browser yang
+// gak mendukung (misal kamera di iOS Safari) hasilnya false, bukan error.
+async function izinSudahGranted(nama) {
+  try {
+    if (!navigator.permissions || !navigator.permissions.query) return false;
+    const r = await navigator.permissions.query({ name: nama });
+    return r.state === 'granted';
+  } catch (e) { return false; }
+}
+
+async function cekIzinPertama() {
+  try {
+    if (izinSudahDitandai()) return;
+    const [kamera, lokasi] = await Promise.all([izinSudahGranted('camera'), izinSudahGranted('geolocation')]);
+    if (kamera && lokasi) { izinTandai(); return; }
+    izinTampilkan();
+  } catch (e) { /* jangan sampai ganggu login */ }
+}
+
+function izinTampilkan() {
+  izinRenderStatus('izinStatusKamera', '');
+  izinRenderStatus('izinStatusLokasi', '');
+  document.getElementById('izinPetunjuk').innerHTML = '';
+  const utama = document.getElementById('izinBtnUtama');
+  utama.textContent = 'Izinkan'; utama.disabled = false;
+  utama.onclick = izinMinta;
+  const lewati = document.getElementById('izinBtnLewati');
+  lewati.style.display = 'block'; lewati.textContent = 'Nanti saja';
+  document.getElementById('izinGate').classList.add('active');
+}
+
+function izinTutup() {
+  izinTandai();
+  document.getElementById('izinGate').classList.remove('active');
+}
+
+// hasil: 'ok' | 'ditolak' | 'gagal'
+function izinRenderStatus(id, hasil) {
+  const el = document.getElementById(id);
+  const peta = {
+    ok:      { teks: '✓ Diizinkan', cls: 'ok' },
+    ditolak: { teks: '✗ Ditolak',   cls: 'fail' },
+    gagal:   { teks: '⚠ Gagal',     cls: 'fail' }
+  };
+  const p = peta[hasil];
+  el.textContent = p ? p.teks : '';
+  el.className = 'izin-status' + (p ? ' ' + p.cls : '');
+}
+
+function izinMintaKamera() {
+  return new Promise((resolve) => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { resolve('gagal'); return; }
+    navigator.mediaDevices.getUserMedia({ video: true })
+      .then((s) => { s.getTracks().forEach((t) => t.stop()); resolve('ok'); })
+      .catch((e) => {
+        const n = e && e.name;
+        resolve(n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError' ? 'ditolak' : 'gagal');
+      });
+  });
+}
+function izinMintaLokasi() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) { resolve('gagal'); return; }
+    navigator.geolocation.getCurrentPosition(
+      () => resolve('ok'),
+      (err) => resolve(err && err.code === 1 ? 'ditolak' : 'gagal'),
+      { timeout: 10000, maximumAge: 60000 }
+    );
+  });
+}
+
+function izinPetunjukHtml(kamera, lokasi) {
+  const ditolak = [];
+  if (kamera === 'ditolak') ditolak.push('Kamera');
+  if (lokasi === 'ditolak') ditolak.push('Lokasi');
+  if (!ditolak.length) return '';
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+              (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const cara = ios
+    ? 'Buka <b>Pengaturan</b> HP, cari <b>Safari</b> (atau app ini kalau sudah ditambahkan ke Layar Utama), lalu izinkan <b>' + ditolak.join(' dan ') + '</b>.'
+    : 'Ketuk ikon <b>gembok</b> (atau titik tiga) di browser, pilih <b>Izin</b>, lalu izinkan <b>' + ditolak.join(' dan ') + '</b>.';
+  return '<div class="izin-petunjuk">Izin ' + ditolak.join(' dan ') + ' ditolak, jadi pop-up-nya tidak bisa muncul lagi. ' + cara + '</div>';
+}
+
+// Dipanggil dari tombol "Izinkan" — HARUS dari tap langsung (iOS menolak prompt tanpa gestur).
+async function izinMinta() {
+  const utama = document.getElementById('izinBtnUtama');
+  const lewati = document.getElementById('izinBtnLewati');
+  utama.disabled = true; utama.textContent = 'Meminta izin…';
+  lewati.style.display = 'none';
+
+  const kamera = await izinMintaKamera();
+  izinRenderStatus('izinStatusKamera', kamera);
+  const lokasi = await izinMintaLokasi();
+  izinRenderStatus('izinStatusLokasi', lokasi);
+
+  document.getElementById('izinPetunjuk').innerHTML = izinPetunjukHtml(kamera, lokasi);
+  utama.disabled = false;
+
+  if (kamera === 'ok' && lokasi === 'ok') {
+    utama.textContent = 'Lanjut';
+    utama.onclick = izinTutup;
+  } else if (kamera === 'gagal' || lokasi === 'gagal') {
+    // 'gagal' (bukan ditolak) masih mungkin berhasil kalau dicoba lagi
+    utama.textContent = 'Coba lagi';
+    utama.onclick = izinMinta;
+    lewati.style.display = 'block'; lewati.textContent = 'Lanjut saja';
+  } else {
+    // ada yang ditolak: pop-up gak bisa muncul lagi, cukup petunjuk + lanjut
+    utama.textContent = 'Lanjut';
+    utama.onclick = izinTutup;
+  }
 }
 
 // --- DAFTAR: set PIN pertama kali (PIN dikirim ke server, disimpan sebagai hash) ---

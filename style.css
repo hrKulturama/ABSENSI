@@ -578,6 +578,27 @@
   .app-gate-brand .emoji { font-size: 34px; display: block; }
   .app-gate-brand .title { font-family: var(--font-display); font-size: 22px; font-weight: 800; color: var(--ink); margin-top: 4px; }
 
+  /* ===== LAYAR IZIN KAMERA + LOKASI (muncul sekali setelah login pertama) =====
+     Kalau layar HP pendek, kontennya bisa discroll (bukan kepotong), dan
+     tetap rapi di iPhone yang punya notch / home-indicator. */
+  .izin-gate {
+    z-index: 490; /* di bawah gate PIN (500), di atas konten app */
+    align-items: flex-start; overflow-y: auto;
+    padding-top: max(24px, env(safe-area-inset-top));
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  .izin-gate .app-gate-inner { margin: auto; }
+  .izin-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+  .izin-row + .izin-row { border-top: 1px solid var(--border); }
+  .izin-ikon { font-size: 24px; flex: 0 0 auto; }
+  .izin-teks { flex: 1; min-width: 0; }
+  .izin-nama { font-family: var(--font-display); font-weight: 800; font-size: 16px; color: var(--ink); }
+  .izin-desc { font-size: 12.5px; color: var(--ink-soft); font-weight: 600; margin-top: 2px; }
+  .izin-status { flex: 0 0 auto; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+  .izin-status.ok { color: var(--mint-text); }
+  .izin-status.fail { color: var(--danger-text); }
+  .izin-petunjuk { font-size: 13px; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin: 8px 0 4px; line-height: 1.5; font-weight: 600; }
+
   /* Pembungkus konten utama. App ini didesain buat layar HP (mobile-first);
      tanpa ini, di browser desktop yang lebar semua kartu ikut ngestretch
      ke tepi layar dan keliatan berantakan. max-width bikin dia tampil
