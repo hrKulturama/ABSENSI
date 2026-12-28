@@ -67,7 +67,7 @@ Di frontend (`app.js`), satu-satunya jalur `submitAbsensi()` mengarah ke `SCRIPT
 
 ## Catatan: layar izin kamera + lokasi (frontend saja)
 
-Layar sambutan `#izinGate` (`index.html`, logikanya `cekIzinPertama()` / `izinMinta()` di `app.js`) muncul SEKALI setelah login pertama di sebuah HP, untuk meminta izin kamera lalu lokasi lewat tombol "Izinkan". Tidak ada perubahan backend dan tidak ada endpoint baru. Penanda "sudah ditampilkan" disimpan di `localStorage` (`absensi_izin_v1`); kalau Permissions API bilang kamera dan lokasi sudah `granted`, layarnya tidak ditampilkan sama sekali. Permintaan izin di alur absen (`getLocation()`, `startCamera()`) tidak diubah. Tidak ada izin "foto/galeri" karena web tidak punya izin itu — foto absen diambil lewat kamera.
+Layar sambutan `#izinGate` (`index.html`, logikanya `cekIzinPertama()` / `izinMinta()` di `app.js`) muncul SEKALI setelah login pertama di sebuah HP, untuk meminta izin kamera lalu lokasi lewat tombol "Izinkan". Tidak ada perubahan backend dan tidak ada endpoint baru. Penanda "sudah ditampilkan" disimpan di `localStorage` (`absensi_izin_v1`); kalau Permissions API bilang kamera dan lokasi sudah `granted`, layarnya tidak ditampilkan sama sekali. Permintaan izin di alur absen (`getLocation()`, `startCamera()`) tidak diubah. Tidak ada izin "foto/galeri" karena web tidak punya izin itu — foto absen diambil lewat kamera. Untuk tes tampilan: buka app dengan `?izin=1` (misal `.../ABSENSI/?izin=1`), lalu login pakai PIN — layarnya dipaksa muncul walau izin sudah ada atau penanda sudah di-set.
 
 ## Aturan wajib ke depannya
 

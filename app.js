@@ -459,6 +459,11 @@ async function izinSudahGranted(nama) {
 
 async function cekIzinPertama() {
   try {
+    // Link tes: buka app dengan ?izin=1 untuk MEMAKSA layar ini muncul saat login
+    // (berguna buat ngecek tampilan, atau nunjukin ke karyawan baru), walau
+    // izinnya sudah pernah diberikan atau layarnya sudah pernah ditampilkan.
+    const paksa = /[?&]izin=1(&|$)/.test(location.search);
+    if (paksa) { izinTampilkan(); return; }
     if (izinSudahDitandai()) return;
     const [kamera, lokasi] = await Promise.all([izinSudahGranted('camera'), izinSudahGranted('geolocation')]);
     if (kamera && lokasi) { izinTandai(); return; }
