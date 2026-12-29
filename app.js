@@ -64,7 +64,6 @@ let keterangan = '', screenshotBase64 = '', qrResult = '';
 let latitude = '', longitude = '', photoBase64 = '';
 let stream = null, html5QrCode = null;
 let absensiCache = null;
-let chartInstance = null;
 
 // Status absen HARI INI milik user yang lagi login — dipakai buat nyoroti
 // tombol yang disarankan & buat pop-up konfirmasi kalau pilihannya kelihatan
@@ -139,19 +138,52 @@ function goPage(page) {
 let timCache = null, timCacheTime = 0;
 const TIM_TTL_MS = 60 * 1000;
 
+// ===== AVATAR KARAKTER =====
+// Satu pintu untuk semua avatar: kalau data karakter belum siap, otomatis jatuh ke inisial.
+function avatarKarakter(namaKar, st, px, cls) {
+  if (!window.Karakter) return '<span class="kt kt-inisial ' + (cls || '') + '" style="width:' + px + 'px;height:' + px + 'px">' + escapeHtml((namaKar || '?').charAt(0).toUpperCase()) + '</span>';
+  const w = st ? Karakter.dariStatus(st) : { mood: 'biasa', warna: null };
+  return Karakter.tile(namaKar, w.mood, w.warna, px, cls);
+}
+
 function timStatus(absen) {
   const by = j => absen.find(r => r.jenisAbsen === j);
   const masuk = by('Absen Masuk'), dinas = by('Dinas Lapangan dari Rumah');
   const pulang = by('Absen Pulang') || by('Pulang dari Luar');
   const sep = pisahIjinCatatan(absen.slice().sort((x, y) => (x.jam - y.jam) || (x.menit - y.menit)));
-  let teks, cls, urut;
-  if (masuk) { teks = 'Masuk ' + fmtJamRow(masuk); cls = 'ok'; urut = masuk.jam * 60 + masuk.menit; }
-  else if (dinas) { teks = 'Dinas lapangan ' + fmtJamRow(dinas); cls = 'info'; urut = dinas.jam * 60 + dinas.menit; }
-  else if (by('Tidak masuk') || by('Sakit')) { teks = 'Tidak masuk'; cls = 'warn'; urut = 2000; }
-  else if (absen.some(r => JENIS_IJIN.includes(r.jenisAbsen))) { teks = 'Ijin'; cls = 'info'; urut = 1500; }
-  else { teks = 'Belum absen'; cls = 'kosong'; urut = 3000; }
-  return { teks, cls, urut, pulang: pulang ? fmtJamRow(pulang) : '', catatan: sep.catatan.map(c => c.teks) };
+  let teks, cls, urut, mood, kode;
+  if (masuk) {
+    teks = 'Masuk ' + fmtJamRow(masuk); cls = 'ok'; urut = masuk.jam * 60 + masuk.menit;
+    // Telat cuma kalau tidak ada ijin yang mendahului (sama seperti hitungStatAbsen).
+    const telat = !sep.catatan.length && isLambat(masuk.jam, masuk.menit);
+    mood = telat ? 'kaget' : 'senang'; kode = telat ? 'telat' : 'tepat';
+  }
+  else if (dinas) { teks = 'Dinas lapangan ' + fmtJamRow(dinas); cls = 'info'; urut = dinas.jam * 60 + dinas.menit; mood = 'senang'; kode = 'dinas'; }
+  else if (by('Tidak masuk') || by('Sakit')) { teks = 'Tidak masuk'; cls = 'warn'; urut = 2000; mood = 'sakit'; kode = 'sakit'; }
+  else if (absen.some(r => JENIS_IJIN.includes(r.jenisAbsen))) { teks = 'Ijin'; cls = 'info'; urut = 1500; mood = 'biasa'; kode = 'ijin'; }
+  else { teks = 'Belum absen'; cls = 'kosong'; urut = 3000; mood = 'tidur'; kode = 'belum'; }
+  const dasar = kode;
+  if (pulang && (masuk || dinas)) { mood = 'sip'; kode = 'pulang'; }
+  return { teks, cls, urut, mood, kode, dasar, pulang: pulang ? fmtJamRow(pulang) : '', catatan: sep.catatan.map(c => c.teks) };
 }
+
+// Status tim hari ini per nama (lowercase) — dipakai Home & Papan buat ekspresi/warna karakter.
+const statusTimByNama = {};
+function catatStatusTim(data) {
+  (data || []).forEach(k => { statusTimByNama[String(k.nama || '').trim().toLowerCase()] = timStatus(k.absen || []); });
+}
+async function ambilTim(paksa) {
+  if (!paksa && timCache && Date.now() - timCacheTime < TIM_TTL_MS) return { ok: true, data: timCache };
+  try {
+    const res = await fetch(VERCEL_BACKEND_URL + '/getAbsenTimHariIni?token=' + encodeURIComponent(getToken()), { redirect: 'follow' });
+    const data = await res.json();
+    if (data.result !== 'success') return { ok: false, code: data.code, message: data.message };
+    timCache = data.data || []; timCacheTime = Date.now();
+    catatStatusTim(timCache);
+    return { ok: true, data: timCache };
+  } catch (e) { return { ok: false, net: true }; }
+}
+const jamSaja = st => (st.teks.match(/\d{2}:\d{2}/) || [''])[0];
 
 function renderTimList(data) {
   const saya = (localStorage.getItem('absensi_nama') || '').trim().toLowerCase();
@@ -161,9 +193,10 @@ function renderTimList(data) {
   const belum = rows.filter(r => r.st.cls === 'kosong').length;
   document.getElementById('timRingkas').textContent = rows.length
     ? (sudah + ' sudah absen · ' + belum + ' belum absen') : '';
-  document.getElementById('timList').innerHTML = rows.length ? rows.map(r => `<div class="tim-item${r.nama.trim().toLowerCase() === saya ? ' saya' : ''}">
-      <div class="tim-info">
-        <div class="tim-nama">${escapeHtml(r.nama)}${r.nama.trim().toLowerCase() === saya ? ' <span class="tim-kamu">kamu</span>' : ''}</div>
+  document.getElementById('timList').innerHTML = rows.length ? rows.map(r => `<div class="row tim-item${r.nama.trim().toLowerCase() === saya ? ' saya' : ''}">
+      ${avatarKarakter(r.nama, r.st, 50, 'kt-tim')}
+      <div class="x tim-info">
+        <b class="tim-nama">${escapeHtml(r.nama)}${r.nama.trim().toLowerCase() === saya ? ' <span class="tim-kamu">kamu</span>' : ''}</b>
         ${r.st.catatan.map(t => '<div class="riwayat-note">📝 ' + escapeHtml(t) + '</div>').join('')}
       </div>
       <div class="tim-status ${r.st.cls}">${escapeHtml(r.st.teks)}${r.st.pulang ? '<div class="tim-pulang">Pulang ' + r.st.pulang + '</div>' : ''}</div>
@@ -177,21 +210,16 @@ async function renderTim(paksa) {
   document.getElementById('timTanggal').textContent = hari + ', ' + now.getDate() + ' ' + HR_BULAN_NAMES[now.getMonth()] + ' ' + now.getFullYear();
   if (!paksa && timCache && Date.now() - timCacheTime < TIM_TTL_MS) { errBox.innerHTML = ''; renderTimList(timCache); return; }
   loading.style.display = 'block'; errBox.innerHTML = '';
-  try {
-    const res = await fetch(VERCEL_BACKEND_URL + '/getAbsenTimHariIni?token=' + encodeURIComponent(getToken()), { redirect: 'follow' });
-    const data = await res.json();
-    loading.style.display = 'none';
-    if (data.result !== 'success') {
-      if (data.code === 'UNAUTHORIZED') { sesiHabis(); return; }
-      errBox.innerHTML = '<div class="status-box status-fail">⚠️ ' + escapeHtml(data.message || 'Gagal memuat data tim.') + '</div>';
-      return;
-    }
-    timCache = data.data || []; timCacheTime = Date.now();
-    renderTimList(timCache);
-  } catch (e) {
-    loading.style.display = 'none';
-    errBox.innerHTML = '<div class="status-box status-fail">⚠️ Gagal koneksi ke server.</div>';
+  const r = await ambilTim(paksa);
+  loading.style.display = 'none';
+  if (!r.ok) {
+    if (r.code === 'UNAUTHORIZED') { sesiHabis(); return; }
+    errBox.innerHTML = r.net
+      ? '<div class="status-box status-fail">⚠️ Gagal koneksi ke server.</div>'
+      : '<div class="status-box status-fail">⚠️ ' + escapeHtml(r.message || 'Gagal memuat data tim.') + '</div>';
+    return;
   }
+  renderTimList(r.data);
 }
 
 // ===== SLIP GAJI SAYA (buat semua karyawan, bukan cuma HR) =====
@@ -708,46 +736,22 @@ window.addEventListener('DOMContentLoaded', () => {
 async function renderHome() {
   nama = localStorage.getItem('absensi_nama') || '';
   const now = new Date();
-  const dayIndex = now.getDate() - 1;
-  const nameHash = nama ? hashString(nama) : 0;
-  const g = GREETINGS[(dayIndex + nameHash) % GREETINGS.length];
-  document.getElementById('greetingWaktu').textContent = getWaktu();
-  document.getElementById('greetingNama').textContent = (nama ? 'Hei, ' + nama + '! ' : 'Hei! ') + g.emoji;
-  document.getElementById('greetingText').textContent = g.text;
+  const jamH = now.getHours();
+  const sapa = jamH < 11 ? 'Pagi' : jamH < 15 ? 'Siang' : jamH < 18 ? 'Sore' : 'Malam';
+  const HARI = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  const BLN = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+  document.getElementById('greetingNama').textContent = nama ? sapa + ', ' + nama : 'Hei!';
+  document.getElementById('homeTanggal').textContent = HARI[now.getDay()] + ', ' + now.getDate() + ' ' + BLN[now.getMonth()] + ' ' + now.getFullYear();
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   document.getElementById('countdownNum').textContent = lastDay - now.getDate();
-  renderDateScroll();
+  renderHomeMemuat();
 
-  // renderHomeRank & renderHomeCalendar masing-masing manggil endpoint BEDA
-  // (leaderboard vs absensi), gak saling butuh data satu sama lain. Sebelumnya
-  // ditulis satu-satu (await; await; baru panggil rank) jadi network request-nya
-  // gantian nunggu padahal bisa bareng — di sini sengaja distart duluan sebelum
-  // di-await, biar dua-duanya jalan paralel.
+  // Rank, tim, dan absen hari ini masing-masing manggil endpoint BEDA dan gak saling butuh,
+  // jadi distart bareng (paralel) lalu ditunggu.
   const rankPromise = renderHomeRank();
-  await renderHomeCalendar();
+  const timPromise = renderHomeTim();
   await renderTodayAbsen();
-  await rankPromise;
-
-  const savedFoto = localStorage.getItem('absensi_foto');
-  const badgeAvatar = document.querySelector('.badge-circle');
-  if (badgeAvatar) badgeAvatar.innerHTML = savedFoto ? '<img src="' + savedFoto + '">' : '👤';
-}
-
-function renderDateScroll() {
-  const now = new Date();
-  const year = now.getFullYear(), month = now.getMonth(), today = now.getDate();
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  const dayNames = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
-  const container = document.getElementById('dateScroll');
-  container.innerHTML = '';
-  for (let d = 1; d <= lastDay; d++) {
-    const isToday = d === today;
-    const el = document.createElement('div');
-    el.className = 'date-item' + (isToday ? ' today' : '');
-    el.innerHTML = `<span class="day-name">${dayNames[new Date(year,month,d).getDay()]}</span><span class="day-num">${d}</span>`;
-    container.appendChild(el);
-    if (isToday) setTimeout(() => el.scrollIntoView({ behavior:'smooth', block:'nearest', inline:'start' }), 100);
-  }
+  await Promise.all([rankPromise, timPromise]);
 }
 
 function fmtJam(jam, menit) {
@@ -792,16 +796,133 @@ function updateCountdownCard() {
 }
 setInterval(updateCountdownCard, 1000);
 
+// ===== HERO HOME =====
+// Warna hero, ekspresi karakter, balon ucapan, tombol aksi, dan panel masuk/pulang/poin semuanya
+// diturunkan dari data absen hari ini yang sudah dimuat. Murni tampilan: tidak ada request baru,
+// dan hitungan poin tetap memakai computeDailyScore (tidak diubah).
+const HERO_WARNA = { belum: '#ffc845', telat: '#ff8a5c', tepat: '#8fd694', ijin: '#b9a5f2', sakit: '#7cc6fe', dinas: '#4fb8a8', pulang: '#f7a8c4', netral: '#ffc845' };
+const BATAS_MASUK_MENIT = 8 * 60 + 5;
+let homeMood = { mood: 'biasa', kode: 'netral' };
+
+function durTeks(m) {
+  m = Math.max(0, Math.round(m));
+  const h = Math.floor(m / 60), mm = m % 60;
+  return (h ? h + ' jam ' : '') + ((mm || !h) ? mm + ' menit' : '').trim();
+}
+function langitHtml() {
+  const now = new Date(), t = now.getHours() * 60 + now.getMinutes();
+  const q = Math.min(1, Math.max(0, (t - 390) / 720)), mal = t >= 1065 || t < 360;
+  const x = 6 + q * 78, y = 128 - Math.sin(q * Math.PI) * 52;
+  const awan = '<path d="M14 34a12 12 0 011-24 17 17 0 0132-3 13 13 0 0117 27z" fill="#fff" stroke="#1d1519" stroke-width="3" stroke-linejoin="round"/>';
+  const sinar = Array.from({ length: 8 }, (_, i) => '<path d="M0-21v-6" stroke="#1d1519" stroke-width="3.4" stroke-linecap="round" transform="rotate(' + (i * 45) + ')"/>').join('');
+  const bendaLangit = mal
+    ? '<path d="M6-20a20 20 0 100 40 16 16 0 010-40z" fill="#fff" stroke="#1d1519" stroke-width="3" stroke-linejoin="round"/>'
+    : '<g>' + sinar + '</g><circle r="15" fill="#fff6d8" stroke="#1d1519" stroke-width="3"/>';
+  return '<svg class="sun" width="54" height="54" viewBox="-27 -27 54 54" style="left:calc(' + x + '% - 27px);top:' + (y - 27) + 'px">' + bendaLangit + '</svg>' +
+    '<svg class="cl" width="74" height="38" viewBox="0 0 74 38" style="left:0;top:84px">' + awan + '</svg>' +
+    '<svg class="cl b" width="54" height="28" viewBox="0 0 74 38" style="left:0;top:118px">' + awan + '</svg>';
+}
+function karakterBesarHtml(namaKar, mood, cls) {
+  if (!window.Karakter || !Karakter.siap()) return avatarKarakter(namaKar, null, 120, cls || '');
+  return '<div class="rx"><div class="bob">' + Karakter.besar(namaKar, mood) + '</div></div>';
+}
+function colekKarakter(btn) {
+  const rx = btn && btn.querySelector('.rx'); if (!rx) return;
+  rx.classList.remove('hop'); void rx.offsetWidth; rx.classList.add('hop');
+  try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
+}
+// Dipakai tombol di Home: buka halaman absen, pastikan status hari ini segar (biar peringatan
+// "sudah absen masuk" tetap akurat), lalu langsung mulai alur jenis yang dipilih.
+async function mulaiAbsenCepat(jenis, perluQr, perluKet, sakit) {
+  goPage('absen');
+  try { await refreshStatusAbsenHariIni(); } catch (e) { /* tetap lanjut, pilihJenis punya default aman */ }
+  pilihJenis(jenis, perluQr, perluKet, sakit);
+}
+const IKON_QR = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8"/></svg>';
+const IKON_PIN = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2"/></svg>';
+
+function setHeroTampil(warna, mood, kode, judul, isi, aksiHtml) {
+  const box = document.getElementById('homeHeroBox');
+  box.style.background = warna;
+  document.getElementById('homeSky').innerHTML = langitHtml();
+  document.getElementById('homeHeroJudul').textContent = judul;
+  document.getElementById('homeHeroIsi').textContent = isi;
+  document.getElementById('homeHeroChar').innerHTML = karakterBesarHtml(nama || 'Tamu', mood);
+  document.getElementById('homeAksi').innerHTML = aksiHtml || '';
+  homeMood = { mood, kode };
+}
+function renderHomeMemuat() {
+  const box = document.getElementById('homeHeroBox'); if (!box) return;
+  setHeroTampil(HERO_WARNA.netral, 'biasa', 'netral', nama ? 'Sebentar ya' : 'Halo!', nama ? 'Lagi ngecek absen hari ini' : 'Daftarkan HP dulu di layar masuk', '');
+}
+
+function renderHomeHero(todayRows) {
+  const box = document.getElementById('homeHeroBox'); if (!box) return;
+  if (!nama) { renderHomeMemuat(); return; }
+  const now = new Date(), menitSkrg = now.getHours() * 60 + now.getMinutes();
+  const st = timStatus(todayRows);
+  let judul, isi, mood = st.mood, kode = st.kode, warna;
+  const sisa = BATAS_MASUK_MENIT - menitSkrg;
+  const masukRow = todayRows.find(r => r.jenisAbsen === 'Absen Masuk');
+  const skor = (() => { try { return computeDailyScore(todayRows); } catch (e) { return null; } })();
+
+  if (kode === 'belum') {
+    if (now.getDay() === 0) { judul = 'Hari Minggu'; isi = 'Libur, santai dulu'; mood = 'sip'; kode = 'netral'; }
+    else if (sisa >= 0) { judul = durTeks(sisa); isi = 'lagi sebelum batas absen 08:05'; mood = sisa > 45 ? 'tidur' : 'biasa'; }
+    else { judul = 'Lewat ' + durTeks(-sisa); isi = 'Tetap absen ya, biar kecatat'; mood = 'kaget'; kode = 'telat'; }
+  }
+  else if (kode === 'tepat' || kode === 'telat' || (kode === 'pulang' && masukRow)) {
+    const dasar = st.dasar;
+    if (st.catatan.length && masukRow) { judul = 'Udah masuk'; isi = st.catatan[0]; }
+    else if (kode === 'pulang') { judul = 'Sampai besok!'; isi = 'Absen hari ini lengkap'; }
+    else if (dasar === 'telat') { judul = 'Telat ' + durTeks(masukRow.jam * 60 + masukRow.menit - BATAS_MASUK_MENIT); isi = 'Masuk ' + fmtJamRow(masukRow) + (skor != null ? ', dapat ' + skor + ' poin' : ''); }
+    else { judul = 'Mantap!'; isi = 'Masuk ' + fmtJamRow(masukRow) + (skor != null ? ', dapat ' + skor + ' poin' : ''); }
+  }
+  else if (kode === 'dinas') { judul = 'Lagi dinas'; isi = 'Jangan lupa Pulang dari Luar'; }
+  else if (kode === 'sakit') { judul = 'Cepat sembuh'; isi = 'Istirahat dulu ya'; }
+  else if (kode === 'ijin') { judul = 'Ijin tercatat'; isi = 'Absen Masuk kalau udah sampai'; }
+  else { judul = 'Sampai besok!'; isi = 'Absen hari ini lengkap'; }
+  warna = HERO_WARNA[kode] || HERO_WARNA.netral;
+
+  // ----- tombol aksi: satu yang utama, sisanya di bawahnya -----
+  const lain = '<button class="btn w s" onclick="goPage(\'absen\')">Dinas, ijin, atau sakit</button>';
+  const ada = j => todayRows.some(r => r.jenisAbsen === j);
+  const sudahMasuk = !!masukRow, sudahPulang = ada('Absen Pulang');
+  const mendesak = (st.kode === 'belum' || st.kode === 'ijin') && sisa <= 15 && sisa >= -60;
+  let aksi = '';
+  if (st.kode === 'belum' || st.kode === 'ijin') {
+    aksi = '<button class="btn cta' + (mendesak ? ' now' : '') + '" onclick="mulaiAbsenCepat(\'Absen Masuk\',true,false,false)">' + IKON_QR + 'Absen Masuk</button>' + (st.kode === 'belum' ? lain : '');
+  } else if (st.kode === 'dinas') {
+    aksi = '<button class="btn" onclick="mulaiAbsenCepat(\'Pulang dari Luar\',false,true,false)">' + IKON_PIN + 'Pulang dari Luar</button>';
+  } else if (sudahMasuk && !sudahPulang) {
+    aksi = '<button class="btn' + (menitSkrg < 1020 ? ' w' : '') + '" onclick="mulaiAbsenCepat(\'Absen Pulang\',true,false,false)">' + IKON_QR + 'Absen Pulang</button>' +
+      (st.catatan.length ? '' : '<button class="btn w s" onclick="mulaiAbsenCepat(\'Ijin dari Kantor\',true,true,false)">Ijin keluar kantor</button>');
+  }
+  setHeroTampil(warna, mood, kode, judul, isi, aksi);
+  const say = document.getElementById('homeSay');
+  say.classList.toggle('urg', mendesak);
+
+  // catatan ijin (kalau ada)
+  const cat = document.getElementById('homeCatatan');
+  if (st.catatan.length) { cat.innerHTML = '<span><b>Catatan ijin</b><br>' + st.catatan.map(escapeHtml).join('<br>') + '</span>'; cat.style.display = 'flex'; }
+  else { cat.style.display = 'none'; cat.innerHTML = ''; }
+
+  // poin hari ini
+  const punyaPoin = ['tepat', 'telat', 'pulang', 'dinas', 'sakit'].includes(kode);
+  document.getElementById('homePoinHariIni').textContent = punyaPoin && skor != null ? skor : '--';
+}
+
 // Ringkasan absen pertama & terakhir hari ini
 async function renderTodayAbsen() {
   const wrap = document.getElementById('todaySummaryWrap');
   if (!nama) {
+    renderHomeHero([]);
     wrap.style.display = 'none';
     sudahAbsenHariIni = false;
     updateCountdownCard();
     return;
   }
-  wrap.style.display = 'flex';
+  wrap.style.display = 'grid';
 
   const now = new Date();
   const absensi = await fetchAbsensi(nama, now.getMonth() + 1, now.getFullYear());
@@ -814,6 +935,7 @@ async function renderTodayAbsen() {
   const pulangEl = document.getElementById('todayPulangJam');
 
   sudahAbsenHariIni = todayRows.length > 0; // set status sebelum refresh card
+  renderHomeHero(todayRows);
 
   if (todayRows.length) {
     const first = todayRows[0];
@@ -826,57 +948,6 @@ async function renderTodayAbsen() {
   }
 
   updateCountdownCard(); // refresh card countdown setelah tau status absen hari ini
-}
-
-async function renderHomeCalendar() {
-  const now = new Date();
-  const bulanNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-  document.getElementById('calMonthLabel').textContent = bulanNames[now.getMonth()] + ' ' + now.getFullYear();
-  document.getElementById('calNamaLabel').textContent = nama || '';
-
-  // Render label hari
-  const calDayLabels = document.getElementById('calDayLabels');
-  calDayLabels.innerHTML = '';
-  ['Min','Sen','Sel','Rab','Kam','Jum','Sab'].forEach(d => {
-    const el = document.createElement('div'); el.className = 'cal-day-label'; el.textContent = d;
-    calDayLabels.appendChild(el);
-  });
-
-  const calGrid = document.getElementById('calGrid');
-  calGrid.innerHTML = '';
-
-  if (!nama) return; // belum daftar HP, tampilkan kalender kosong
-
-  document.getElementById('homeLoadingBox').style.display = 'block';
-  const absensi = await fetchAbsensi(nama, now.getMonth() + 1, now.getFullYear());
-  document.getElementById('homeLoadingBox').style.display = 'none';
-
-  const absenDates = new Set(), lambatDates = new Set();
-  const hariIjinRumah = new Set(absensi.filter(r => r.jenisAbsen === 'Ijin dari Rumah').map(r => r.tanggal));
-  absensi.forEach(row => {
-    const tgl = row.tanggal, jenis = row.jenisAbsen, jam = row.jam, menit = row.menit;
-    absenDates.add(tgl);
-    // masuk telat setelah "Ijin dari Rumah" tidak ditandai terlambat (sama dengan statistik profil & HR)
-    if (jenis === 'Absen Masuk' && isLambat(jam, menit) && !hariIjinRumah.has(tgl)) lambatDates.add(tgl);
-  });
-
-  const today = now.getDate(), year = now.getFullYear(), month = now.getMonth();
-  const firstDay = new Date(year, month, 1).getDay();
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  for (let i = 0; i < firstDay; i++) {
-    const el = document.createElement('div'); el.className = 'cal-day empty'; el.textContent = ''; calGrid.appendChild(el);
-  }
-  for (let d = 1; d <= lastDay; d++) {
-    const el = document.createElement('div');
-    let cls = 'cal-day';
-    if (d < today) cls += ' past';
-    else if (d === today) cls += ' today';
-    else cls += ' future';
-    if (absenDates.has(d)) cls += ' has-absen';
-    if (lambatDates.has(d)) cls += ' lambat';
-    el.className = cls; el.textContent = d;
-    calGrid.appendChild(el);
-  }
 }
 
 // ABSEN
@@ -1211,17 +1282,70 @@ async function resetDevice() {
   }
 }
 
+// ===== KALENDER PROFIL =====
+let profilKal = { byDate: new Map(), sel: 0 };
+const KAL_LABEL = { tepat: 'tepat waktu', telat: 'telat', ijin: 'ijin', sakit: 'sakit', dinas: 'dinas lapangan', belum: 'belum absen' };
+const KAL_MOOD = { tepat: 'senang', telat: 'kaget', sakit: 'sakit', dinas: 'senang', ijin: 'biasa', belum: 'tidur' };
+function renderKalenderProfil(absensi) {
+  const grid = document.getElementById('profCal'); if (!grid) return;
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth(), hariIni = now.getDate();
+  const lastDay = new Date(y, m + 1, 0).getDate();
+  const byDate = new Map();
+  (absensi || []).forEach(r => { if (!byDate.has(r.tanggal)) byDate.set(r.tanggal, []); byDate.get(r.tanggal).push(r); });
+  profilKal = { byDate, sel: 0 };
+  document.getElementById('profCalBulan').textContent = HR_BULAN_NAMES[m] + ' ' + y;
+  const offset = (new Date(y, m, 1).getDay() + 6) % 7; // minggu mulai Senin
+  let html = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(x => '<span>' + x + '</span>').join('') + '<i></i>'.repeat(offset);
+  for (let d = 1; d <= lastDay; d++) {
+    const rows = byDate.get(d);
+    const dasar = rows ? timStatus(rows).dasar : null;
+    if (!rows || dasar === 'belum') { html += '<i>' + d + '</i>'; continue; }
+    html += '<button type="button" data-cal="' + d + '" aria-pressed="false" aria-label="' + d + ' ' + HR_BULAN_NAMES[m] + ', ' + KAL_LABEL[dasar] + '" style="background:' + HERO_WARNA[dasar] + '" onclick="pilihHariKalender(' + d + ')">' + d + '</button>';
+  }
+  grid.innerHTML = html;
+  const ada = [...byDate.keys()].filter(d => timStatus(byDate.get(d)).dasar !== 'belum');
+  pilihHariKalender(byDate.has(hariIni) && ada.includes(hariIni) ? hariIni : (ada.length ? Math.max(...ada) : 0));
+}
+function pilihHariKalender(d) {
+  profilKal.sel = d;
+  document.querySelectorAll('#profCal button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.cal) === d)));
+  const box = document.getElementById('profDay'); if (!box) return;
+  const rows = profilKal.byDate.get(d);
+  if (!d || !rows) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const sorted = rows.slice().sort((a, b) => (a.jam - b.jam) || (a.menit - b.menit));
+  const st = timStatus(sorted), dasar = st.dasar;
+  const masuk = sorted.find(r => r.jenisAbsen === 'Absen Masuk') || sorted.find(r => r.jenisAbsen === 'Dinas Lapangan dari Rumah');
+  const pulang = sorted.find(r => r.jenisAbsen === 'Absen Pulang') || sorted.find(r => r.jenisAbsen === 'Pulang dari Luar');
+  const ket = sorted.filter(r => r.keterangan && !JENIS_IJIN.includes(r.jenisAbsen)).map(r => r.keterangan);
+  const poin = (() => { try { return computeDailyScore(sorted); } catch (e) { return '--'; } })();
+  const baris = masuk ? 'Masuk ' + fmtJamRow(masuk) + (pulang ? ', pulang ' + fmtJamRow(pulang) : '')
+    : (st.catatan[0] || ket[0] || 'Nggak ada jam masuk');
+  const tambahan = [].concat(masuk ? st.catatan : [], masuk ? ket : []).map(t => '<div class="riwayat-note">📝 ' + escapeHtml(t) + '</div>').join('');
+  const kal = new Date();
+  box.innerHTML = avatarKarakter(nama || localStorage.getItem('absensi_nama') || '', { mood: KAL_MOOD[dasar] || 'biasa', kode: dasar }, 58, 'kt-day') +
+    '<span class="dtxt"><b class="d">' + d + ' ' + HR_BULAN_NAMES[kal.getMonth()].slice(0, 3) + ', ' + KAL_LABEL[dasar] + '</b><br>' + escapeHtml(baris) + tambahan + '</span>' +
+    '<span class="dpoin"><span class="num">' + poin + '</span><br><small>poin</small></span>';
+  box.style.display = 'flex';
+  box.classList.remove('flip'); void box.offsetWidth; box.classList.add('flip');
+}
+
 // ===== PROFIL (+ RIWAYAT ABSENSI) =====
 async function renderProfil() {
   const savedNama = localStorage.getItem('absensi_nama') || '—';
   const savedFoto = localStorage.getItem('absensi_foto');
   document.getElementById('profilNama').textContent = savedNama;
   const fotoEl = document.getElementById('profilFotoEl');
-  if (savedFoto) { fotoEl.innerHTML = '<img src="' + savedFoto + '">'; } else { fotoEl.textContent = '👤'; }
+  if (savedFoto) { fotoEl.innerHTML = '<img class="profil-foto-img" src="' + savedFoto + '">'; }
+  else { fotoEl.innerHTML = savedNama === '—' ? '' : karakterBesarHtml(savedNama, 'senang'); }
+  const subEl = document.getElementById('profilSub');
+  if (subEl) {
+    const rl = (localStorage.getItem('absensi_role') || '').trim();
+    subEl.textContent = savedNama === '—' ? '' : ((window.Karakter && Karakter.siap() ? Karakter.nama(savedNama) : 'Karyawan') + (rl ? ', tim ' + rl : ''));
+  }
   if (savedFoto && savedFoto.length > FOTO_PROFIL_BATAS_CHAR) {
     kecilkanFotoProfil(savedFoto).then((kecil) => {
       try { localStorage.setItem('absensi_foto', kecil); } catch (e) { /* biarkan apa adanya */ }
-      fotoEl.innerHTML = '<img src="' + kecil + '">';
+      fotoEl.innerHTML = '<img class="profil-foto-img" src="' + kecil + '">';
     }).catch(() => {});
   }
 
@@ -1244,8 +1368,8 @@ async function renderProfil() {
 
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
 
-  // Render chart
-  await renderChart(absensi, lastDay, now.getFullYear(), now.getMonth());
+  // Kalender bulan ini (gantiin grafik): ketuk tanggal buat lihat jam & poin hari itu
+  renderKalenderProfil(absensi);
 
   // Render riwayat absensi
   renderRiwayat(absensi);
@@ -1332,100 +1456,6 @@ function escapeHtml(str) {
   const div = document.createElement('div');
   div.textContent = str;
   return div.innerHTML;
-}
-
-// Grafik jam masuk harian: bar tinggi = jam check-in (Absen Masuk / Dinas Lapangan dari Rumah),
-// hijau kalau tepat waktu, merah kalau lewat 08:05, plus garis putus-putus batas 08:05.
-async function renderChart(absensi, lastDay, year, month) {
-  await loadScriptOnce(CHART_JS_URL);
-  const BATAS_JAM = 8 + 5 / 60; // 08:05 dalam desimal jam
-
-  // Ambil jam check-in PALING AWAL per hari (kalau ada beberapa baris di hari yang sama)
-  const jamMasukPerDay = new Array(lastDay).fill(null);
-  const seenDay = new Set();
-
-  absensi
-    .filter(r => r.jenisAbsen === 'Absen Masuk' || r.jenisAbsen === 'Dinas Lapangan dari Rumah')
-    .slice()
-    .sort((a, b) => (a.jam !== b.jam ? a.jam - b.jam : a.menit - b.menit))
-    .forEach(row => {
-      if (seenDay.has(row.tanggal)) return;
-      seenDay.add(row.tanggal);
-      jamMasukPerDay[row.tanggal - 1] = +(row.jam + row.menit / 60).toFixed(3);
-    });
-
-  const labels = Array.from({length: lastDay}, (_, i) => i + 1);
-  const garisBatas = new Array(lastDay).fill(BATAS_JAM);
-  const barColors = jamMasukPerDay.map(v => v === null ? 'rgba(0,0,0,0)' : (v > BATAS_JAM ? '#D45C51' : '#4FAE87'));
-
-  const validValues = jamMasukPerDay.filter(v => v !== null);
-  let yMin = 6, yMax = 10;
-  if (validValues.length) {
-    yMin = Math.floor(Math.min(6, Math.min(...validValues) - 0.5));
-    yMax = Math.ceil(Math.max(10, Math.max(...validValues) + 0.5));
-  }
-
-  if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
-
-  const ctx = document.getElementById('absenChart').getContext('2d');
-  chartInstance = new Chart(ctx, {
-    data: {
-      labels,
-      datasets: [
-        {
-          type: 'bar',
-          label: 'Jam Masuk',
-          data: jamMasukPerDay,
-          backgroundColor: barColors,
-          borderRadius: 4,
-          barPercentage: 0.6,
-          categoryPercentage: 0.7,
-        },
-        {
-          type: 'line',
-          label: 'Batas (08:05)',
-          data: garisBatas,
-          borderColor: '#BDB6C7',
-          borderDash: [6, 4],
-          borderWidth: 1.5,
-          pointRadius: 0,
-          fill: false,
-          tension: 0,
-        },
-      ]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          display: true, position: 'bottom',
-          labels: { color: '#8B8299', font: { size: 10 }, boxWidth: 10, padding: 10, usePointStyle: true }
-        },
-        tooltip: {
-          callbacks: {
-            label: ctx => {
-              if (ctx.raw === null) return 'Tidak absen';
-              const totalMin = Math.round(ctx.raw * 60);
-              const h = Math.floor(totalMin / 60), m = totalMin % 60;
-              const jamStr = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-              return ctx.dataset.label === 'Batas (08:05)' ? 'Batas: ' + jamStr : 'Masuk: ' + jamStr;
-            }
-          }
-        }
-      },
-      scales: {
-        x: { ticks: { color: '#8B8299', font: { size: 10 }, maxTicksLimit: 10 }, grid: { color: 'rgba(61,55,80,0.06)' }, border: { color: 'transparent' } },
-        y: {
-          min: yMin, max: yMax,
-          ticks: {
-            color: '#8B8299', font: { size: 10 }, stepSize: 1,
-            callback: v => String(v).padStart(2, '0') + ':00'
-          },
-          grid: { color: 'rgba(61,55,80,0.06)' }, border: { color: 'transparent' }
-        }
-      }
-    }
-  });
 }
 
 let absensiFetchPromise = null; // request yang lagi jalan — biar gak dobel manggil bareng (prefetch pas login + render Home)
@@ -1742,6 +1772,7 @@ async function fetchLeaderboard() {
 async function renderHomeRank() {
   const badge = document.getElementById('homeRankNum');
   if (!badge) return;
+  const info = document.getElementById('homeRankInfo');
 
   if (!nama) { badge.textContent = '—'; return; }
 
@@ -1754,6 +1785,33 @@ async function renderHomeRank() {
 
   const idx = ranked.findIndex(e => e.nama === nama);
   badge.textContent = idx === -1 ? '—' : '#' + (idx + 1);
+  if (info) {
+    if (idx === -1) info.textContent = 'Cek posisi kamu bulan ini';
+    else if (idx === 0) info.textContent = 'Kamu paling atas bulan ini';
+    else info.textContent = 'Kurang ' + (ranked[idx - 1].poin - ranked[idx].poin + 1) + ' poin buat nyalip ' + ranked[idx - 1].nama;
+  }
+}
+
+// Grid "Tim hari ini" di Home (data sama dengan halaman Tim, cache 60 detik).
+async function renderHomeTim() {
+  const sec = document.getElementById('homeTimSec'); if (!sec) return;
+  if (!nama) { sec.style.display = 'none'; return; }
+  const r = await ambilTim(false);
+  if (!r.ok) {
+    if (r.code === 'UNAUTHORIZED') { sesiHabis(); }
+    sec.style.display = 'none'; return;
+  }
+  const saya = nama.trim().toLowerCase();
+  const rows = r.data.map(k => ({ nama: k.nama, st: timStatus(k.absen || []) }))
+    .sort((a, b) => ((b.nama.trim().toLowerCase() === saya) - (a.nama.trim().toLowerCase() === saya)) || (a.st.urut - b.st.urut) || a.nama.localeCompare(b.nama));
+  const masuk = rows.filter(x => !['belum', 'sakit'].includes(x.st.kode) && !(x.st.kode === 'ijin')).length;
+  document.getElementById('homeTimCount').textContent = masuk + ' dari ' + rows.length + ' masuk';
+  const label = st => st.kode === 'belum' ? 'Belum' : st.kode === 'sakit' ? 'Tdk masuk' : st.kode === 'ijin' ? 'Ijin' : st.kode === 'dinas' ? 'Dinas' : (jamSaja(st) || 'Masuk');
+  document.getElementById('homeCrew').innerHTML = rows.map(x => {
+    const kamu = x.nama.trim().toLowerCase() === saya;
+    return '<div>' + avatarKarakter(x.nama, x.st, 62, 'kt-crew' + (x.st.kode === 'belum' ? ' off' : '')) + '<span class="cn">' + (kamu ? 'Kamu' : escapeHtml(x.nama)) + '</span><small>' + escapeHtml(label(x.st)) + '</small></div>';
+  }).join('');
+  sec.style.display = 'block';
 }
 
 async function renderLeaderboard() {
@@ -1761,6 +1819,9 @@ async function renderLeaderboard() {
   const restList = document.getElementById('lbRestList');
   const hintEl = document.getElementById('lbHint');
   if (!top3Wrap) return;
+  const now = new Date();
+  const bl = document.getElementById('lbBulan');
+  if (bl) bl.textContent = HR_BULAN_NAMES[now.getMonth()];
 
   const result = await fetchLeaderboard();
   if (!result.ok) {
@@ -1782,31 +1843,28 @@ async function renderLeaderboard() {
   const rest = ranked.slice(3);
   // Urutan tampil: rank 2 (kiri), rank 1 (tengah, paling tinggi), rank 3 (kanan)
   const displayOrder = [1, 0, 2].filter(i => top3[i]);
+  const moodPodium = { 0: 'senang', 1: 'biasa', 2: 'sip' };
 
   top3Wrap.innerHTML = displayOrder.map(i => {
     const emp = top3[i];
     const rank = i + 1;
-    const initial = emp.nama.charAt(0).toUpperCase();
     const isMe = emp.nama === nama;
-    return `<div class="lb-top-col rank-${rank}${isMe ? ' lb-me' : ''}">
-      <div class="lb-top-avatar">${initial}</div>
-      <div class="lb-top-name">${escapeHtml(emp.nama)}</div>
-      <div class="lb-top-badge">${emp.poin} poin</div>
-      <div class="lb-bar">${rank}</div>
+    return `<div class="pod-col rank-${rank}${isMe ? ' lb-me' : ''}">
+      <div class="pod-char">${karakterBesarHtml(emp.nama, moodPodium[i])}</div>
+      <div class="bl">${rank}<small>${isMe ? 'Kamu' : escapeHtml(emp.nama)}<br>${emp.poin}</small></div>
     </div>`;
   }).join('');
 
   restList.innerHTML = rest.length ? rest.map((emp, idx) => {
     const rank = idx + 4;
-    const initial = emp.nama.charAt(0).toUpperCase();
     const isMe = emp.nama === nama;
-    return `<div class="lb-rest-item${isMe ? ' lb-me' : ''}">
-      <div class="lb-rest-rank">${String(rank).padStart(2, '0')}</div>
-      <div class="lb-rest-avatar">${initial}</div>
-      <div class="lb-rest-info">
-        <div class="lb-rest-name">${escapeHtml(emp.nama)}</div>
-        <div class="lb-rest-pts">${emp.poin} poin</div>
-      </div>
+    const st = statusTimByNama[String(emp.nama).trim().toLowerCase()];
+    const sub = st ? (st.kode === 'belum' ? 'Belum absen' : st.teks) : 'poin bulan ini';
+    return `<div class="row lb-rest-item${isMe ? ' lb-me' : ''}">
+      <span class="num rk">${rank}</span>
+      ${avatarKarakter(emp.nama, st || null, 52, 'kt-lb')}
+      <span class="x"><b>${isMe ? 'Kamu' : escapeHtml(emp.nama)}</b><small>${escapeHtml(sub)}</small></span>
+      <span class="num">${emp.poin}</span>
     </div>`;
   }).join('') : '';
 }
@@ -1925,7 +1983,7 @@ function simpanCropFoto() {
     canvas.getContext('2d').drawImage(FotoCrop.img, sx, sy, sisi, sisi, 0, 0, FOTO_PROFIL_UKURAN, FOTO_PROFIL_UKURAN);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     // Tampilkan dulu — jadi kelihatan walau penyimpanan HP penuh.
-    document.getElementById('profilFotoEl').innerHTML = '<img src="' + dataUrl + '">';
+    document.getElementById('profilFotoEl').innerHTML = '<img class="profil-foto-img" src="' + dataUrl + '">';
     tutupCropFoto();
     try { localStorage.setItem('absensi_foto', dataUrl); }
     catch (e) { alert('Foto sudah tampil, tapi gagal disimpan di HP ini (penyimpanan penuh), jadi bisa hilang saat app ditutup.'); }
@@ -2176,9 +2234,8 @@ function hrRenderHariIni() {
   const sorted = [...hrTodayCache].sort((a, b) => a.nama.localeCompare(b.nama));
   container.innerHTML = sorted.map(emp => {
     const st = hrStatusHariIni(emp.absensi);
-    const initial = emp.nama.charAt(0).toUpperCase();
     return `<div class="hr-emp-item" onclick="hrOpenDetailFromToday('${escapeHtml(emp.nama)}')">
-      <div class="hr-emp-avatar">${initial}</div>
+      <div class="hr-emp-avatar">${avatarKarakter(emp.nama, timStatus(emp.absensi || []), 42, 'kt-hr')}</div>
       <div class="hr-emp-info">
         <div class="hr-emp-nama">${escapeHtml(emp.nama)}</div>
         <div class="hr-emp-stats"><span class="${st.cls}">${st.text}</span></div>
@@ -2264,11 +2321,10 @@ function hrRenderEmpList() {
   const sorted = [...hrRekapCache].sort((a, b) => a.nama.localeCompare(b.nama));
   container.innerHTML = sorted.map(emp => {
     const stat = hrHitungStat(emp.absensi);
-    const initial = emp.nama.charAt(0).toUpperCase();
     const kosongTag = stat.hadir === 0 && stat.sakit === 0 && stat.ijin === 0
       ? '<span class="warn">Tidak ada absen</span>' : '';
     return `<div class="hr-emp-item" onclick="hrOpenDetailFromRekap('${escapeHtml(emp.nama)}')">
-      <div class="hr-emp-avatar">${initial}</div>
+      <div class="hr-emp-avatar">${avatarKarakter(emp.nama, null, 42, 'kt-hr')}</div>
       <div class="hr-emp-info">
         <div class="hr-emp-nama">${escapeHtml(emp.nama)}</div>
         <div class="hr-emp-stats">

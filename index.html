@@ -5,21 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>Absensi</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#4FAE87">
+<meta name="theme-color" content="#FFC845">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Absensi">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=Space+Mono:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <!-- html5-qrcode & chart.js SENGAJA gak dimuat di sini lagi — dua-duanya lumayan
      berat (~150-200KB masing-masing) dan cuma dipakai di 1 fitur spesifik
      (scan QR pas absen, chart di halaman Profil). Sebelumnya kedua-duanya
      didownload & di-parse browser SEMUA orang di SETIAP buka app, walau
      sesi itu gak pernah nyentuh salah satu fiturnya. Sekarang dimuat on-demand
      lewat loadScriptOnce() di app.js, pas beneran dibutuhin doang. -->
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
+<link rel="stylesheet" href="tema.css?v=54">
 </head>
 <body>
 
@@ -94,99 +95,49 @@
 <div class="app-shell">
 
 <!-- BOTTOM NAV -->
-<nav class="bottom-nav">
-  <div class="nav-item active" id="nav-home" onclick="goPage('home')">
-    <span class="nav-icon">🏠</span><span class="nav-label">Home</span>
+<nav class="bottom-nav" aria-label="Menu utama">
+  <div class="nav-item active" id="nav-home" onclick="goPage('home')" role="button" tabindex="0">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span class="nav-label">Home</span>
   </div>
-  <div class="nav-item" id="nav-leaderboard" onclick="goPage('leaderboard')">
-    <span class="nav-icon">🏆</span><span class="nav-label">Papan</span>
+  <div class="nav-item" id="nav-leaderboard" onclick="goPage('leaderboard')" role="button" tabindex="0">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v6a5 5 0 01-10 0zM7 6H3c0 4 2 5 4 5M17 6h4c0 4-2 5-4 5M12 15v5M8 20h8"/></svg><span class="nav-label">Papan</span>
   </div>
-  <div class="nav-item" id="nav-profil" onclick="goPage('profil')">
-    <span class="nav-icon">👤</span><span class="nav-label">Profil</span>
+  <div class="nav-item" id="nav-profil" onclick="goPage('profil')" role="button" tabindex="0">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7"/></svg><span class="nav-label">Profil</span>
   </div>
 </nav>
 
-<!-- ===== HOME (+ KALENDER) ===== -->
+<!-- ===== HOME ===== -->
 <div class="page active" id="page-home">
-  <div style="padding:0">
-    <div class="home-header">
-      <div>
-        <div class="home-eyebrow" id="greetingWaktu">Selamat Pagi ☀️</div>
-        <div class="home-title" id="greetingNama">Hei!</div>
-      </div>
-      <div class="home-header-badges">
-        <div class="badge-circle" onclick="goPage('profil')" title="Profil">👤</div>
-        <div class="badge-flame-col">
-          <div class="badge-pill"><span>🔥</span><span id="countdownNum">—</span></div>
-          <div class="badge-pill-caption">hari lagi gajian</div>
-        </div>
-      </div>
+  <!-- Hero berwarna: warnanya & ekspresi karakter ikut status absen hari ini (renderHomeHero di app.js) -->
+  <div class="hero" id="homeHeroBox">
+    <div class="sky" id="homeSky" aria-hidden="true"></div>
+    <div class="top">
+      <div><h2 id="greetingNama">Hei!</h2><p id="homeTanggal"></p></div>
+      <div class="pay"><b><span id="countdownNum">—</span> hari</b>lagi gajian</div>
     </div>
-    <div class="home-sub" id="greetingText">Semangat hari ini!</div>
-
-    <div class="section-label">Tanggal</div>
-    <div class="scroll-x" id="dateScroll"></div>
-
-    <div class="action-card blue" onclick="goPage('absen')">
-      <div class="action-card-title">Absen Sekarang</div>
-      <div class="action-card-sub">Tap buat check-in, check-out, atau ijin</div>
-      <div class="action-card-emoji">📋</div>
+    <div class="big">
+      <div class="say" id="homeSay"><b id="homeHeroJudul"></b><span id="homeHeroIsi"></span></div>
+      <button class="chr" id="homeHeroChar" onclick="colekKarakter(this)" aria-label="Colek karakter"></button>
     </div>
-
-    <div class="action-card purple" onclick="goPage('leaderboard')">
-      <div class="action-card-title">Leaderboard</div>
-      <div class="action-card-sub">Cek posisi kehadiran kamu bulan ini</div>
-      <div class="action-card-rank">
-        <div class="rank-num" id="homeRankNum">—</div>
-        <div class="rank-label">Peringkat</div>
-      </div>
+  </div>
+  <div class="in">
+    <div class="aksi" id="homeAksi"></div>
+    <div class="note" id="homeCatatan" style="display:none"></div>
+    <div class="panel io" id="todaySummaryWrap" style="display:none">
+      <div><b id="todayMasukJam">--:--</b>Masuk</div>
+      <div><b id="todayPulangJam">--:--</b>Pulang</div>
+      <div><b id="homePoinHariIni">--</b>Poin hari ini</div>
     </div>
-
-    <div class="action-card mint" onclick="goPage('tim')">
-      <div class="action-card-title">Absen Tim Hari Ini</div>
-      <div class="action-card-sub">Lihat jam absen rekan kerja hari ini</div>
-      <div class="action-card-emoji">👥</div>
-    </div>
-
-    <div class="today-absen-card" id="countdownAbsenCard" style="display:none">
-      <div class="today-absen-label" id="countdownAbsenLabel">Sisa waktu sebelum batas absen (08:05)</div>
-      <div class="today-absen-time" id="countdownAbsenTime">--:--:--</div>
-    </div>
-
-    <div class="today-summary-row" id="todaySummaryWrap" style="display:none">
-      <div class="today-summary-card">
-        <div class="today-summary-icon">🚶</div>
-        <div class="today-summary-info">
-          <div class="today-summary-label">Masuk</div>
-          <div class="today-summary-jam" id="todayMasukJam">--:--</div>
-        </div>
-      </div>
-      <div class="today-summary-card">
-        <div class="today-summary-icon">🏃</div>
-        <div class="today-summary-info">
-          <div class="today-summary-label">Pulang</div>
-          <div class="today-summary-jam" id="todayPulangJam">--:--</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="section-label" style="margin-top:18px">Kalender</div>
-    <div class="card" style="margin-bottom:14px">
-      <div class="cal-header">
-        <div class="cal-month" id="calMonthLabel">—</div>
-        <div style="font-size:11px; color:var(--ink-soft); font-weight:700" id="calNamaLabel"></div>
-      </div>
-      <div class="cal-grid" id="calDayLabels"></div>
-      <div class="cal-grid" id="calGrid" style="margin-top:6px"></div>
-    </div>
+    <section id="homeTimSec" style="display:none">
+      <div class="h"><h3>Tim hari ini</h3><button class="lnk" onclick="goPage('tim')"><span id="homeTimCount"></span> ›</button></div>
+      <div class="crew" id="homeCrew"></div>
+    </section>
+    <button class="panel rankp" onclick="goPage('leaderboard')">
+      <span class="num" id="homeRankNum">—</span>
+      <span class="rtxt"><b class="d">Papan kehadiran</b><br><span id="homeRankInfo">Cek posisi kamu bulan ini</span></span>
+    </button>
     <div id="homeLoadingBox" class="loading-text" style="display:none"><span class="spinner-inline"></span>Memuat data...</div>
-
-    <div class="section-label" style="margin-top:18px">Coming Soon</div>
-    <div class="coming-soon-card">
-      <div class="cs-emoji">🚀</div>
-      <div class="cs-title">Fitur baru segera hadir</div>
-      <div class="cs-sub">Coming soon</div>
-    </div>
   </div>
 </div>
 
@@ -295,80 +246,55 @@
 
 <!-- ===== LEADERBOARD ===== -->
 <div class="page" id="page-leaderboard">
-  <div style="padding:0">
-    <h2 style="font-family:var(--font-display); font-size:21px; margin-bottom:16px; text-align:center">🏆 Leaderboard Kehadiran</h2>
-    <div id="lbHint" style="display:none; font-size:11px; color:var(--danger-text); margin:0 0 12px; font-weight:700; text-align:center;"></div>
-    <div class="lb-top3" id="lbTop3"></div>
-    <div class="card" id="lbRestCard" style="margin-bottom:14px">
-      <div id="lbRestList"></div>
-    </div>
+  <div class="hero hero-papan">
+    <div class="bar"><h2>Papan kehadiran</h2><span class="pill" id="lbBulan">—</span></div>
+    <div id="lbHint" style="display:none; font-size:12px; color:var(--danger-text); margin:0 20px 6px; font-weight:700;"></div>
+    <div class="pod" id="lbTop3"></div>
+  </div>
+  <div class="in">
+    <div id="lbRestCard"><div id="lbRestList"></div></div>
+    <p class="ket">Makin pagi makin gede. Jam 08:00 dapat 100 poin, tambah 1 poin tiap 5 menit lebih awal (maksimal 150). Lewat 08:05 poinnya turun sampai 0 di jam 09:00.</p>
   </div>
 </div>
 
 <!-- ===== ABSEN TIM HARI INI (logika: renderTim() di app.js) ===== -->
 <div class="page" id="page-tim">
-  <div style="padding:0">
-    <div class="hr-top-bar">
-      <div class="hr-back-btn" onclick="goPage('home')" role="button" aria-label="Kembali">←</div>
-      <h1>👥 Absen Tim Hari Ini</h1>
-    </div>
-    <div class="info-text" id="timTanggal" style="margin-top:-6px; text-align:left"></div>
-    <div class="info-text" id="timRingkas" style="text-align:left; font-weight:700"></div>
+  <div class="bar"><button class="bk" onclick="goPage('home')" aria-label="Kembali"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Tim hari ini</h2></div>
+  <div class="in" style="padding-top:2px">
+    <div class="info-text" id="timTanggal" style="text-align:left; margin:0"></div>
+    <div class="info-text" id="timRingkas" style="text-align:left; font-weight:700; margin:0"></div>
     <div id="timLoading" class="loading-text" style="display:none"><span class="spinner-inline"></span>Memuat data...</div>
     <div id="timError"></div>
-    <div class="card" style="margin-bottom:14px"><div id="timList"></div></div>
-    <button class="btn btn-secondary" onclick="renderTim(true)">🔄 Muat ulang</button>
+    <div id="timList"></div>
+    <button class="btn w s" onclick="renderTim(true)">Muat ulang</button>
   </div>
 </div>
 
 <!-- ===== PROFIL (+ RIWAYAT ABSENSI) ===== -->
 <div class="page" id="page-profil">
-  <div style="padding:0">
-
-    <div class="profil-header">
-  <div class="profil-foto-wrap">
-    <div class="profil-foto" id="profilFotoEl">👤</div>
-    <div class="profil-foto-edit" onclick="document.getElementById('fotoInput').click()">✏️</div>
-    <input type="file" id="fotoInput" accept="image/*" style="display:none" onchange="gantiProfilFoto(event)">
-  </div>
-  <div class="profil-info">
-    <div class="profil-nama" id="profilNama">—</div>
-    <div class="profil-sub"><span class="tag-badge">Karyawan Aktif</span></div>
-  </div>
-</div>
-
-    <!-- Mode HR — sengaja ditaruh paling atas, sebelum Rekap/Riwayat,
-         biar gak perlu scroll dulu buat yang tiap hari buka Mode HR. -->
-    <button class="jenis-btn" onclick="masukModeHR()">🔐 Mode HR</button>
-
-    <!-- Slip Gaji — buat SEMUA karyawan, bukan cuma HR. Nama diambil dari
-         token sendiri di server, jadi gak bisa diutak-atik buat liat gaji orang lain. -->
-    <!-- Slip Gaji — masih prototype, sengaja dimatiin dulu buat karyawan biasa
-         biar gak nanya-nanya sebelum siap. Tinggal balikin onclick="bukaSlipGajiSaya()"
-         dan hapus badge/style ini kalau udah mau dirilis beneran. -->
-    <button class="jenis-btn" disabled style="opacity:0.55; cursor:not-allowed">
-      💰 Slip Gaji Saya
-      <span style="margin-left:auto; font-size:10px; font-weight:800; background:var(--surface-2); color:var(--ink-soft); padding:3px 8px; border-radius:999px; border:1px solid var(--border); white-space:nowrap">Segera Hadir</span>
-    </button>
-
-    <!-- Stat 4 kolom -->
-    <div class="section-label">Rekap Bulan Ini</div>
-    <div class="stat-ticket">
-      <div class="stat-grid-4">
-        <div class="stat-item s-hadir"><div class="s-num" id="statHadir">—</div><div class="s-label">Hadir</div></div>
-        <div class="stat-item s-sakit"><div class="s-num" id="statSakit">—</div><div class="s-label">Sakit</div></div>
-        <div class="stat-item s-ijin"><div class="s-num" id="statIjin">—</div><div class="s-label">Ijin</div></div>
-        <div class="stat-item s-lambat"><div class="s-num" id="statLambat">—</div><div class="s-label">Terlambat</div></div>
+  <div class="hero hero-profil" id="profilHero">
+    <div class="big pbig">
+      <div class="chr" id="profilFotoEl"></div>
+      <div class="pinfo">
+        <h2 id="profilNama">—</h2>
+        <p id="profilSub"></p>
+        <button class="btn w s" onclick="document.getElementById('fotoInput').click()">Ganti foto</button>
+        <input type="file" id="fotoInput" accept="image/*" style="display:none" onchange="gantiProfilFoto(event)">
       </div>
     </div>
-
-    <!-- Chart area bertumpuk -->
-    <div class="section-label">Tren Kehadiran</div>
-    <div class="card">
-      <div class="chart-wrap">
-        <canvas id="absenChart"></canvas>
-      </div>
+  </div>
+  <div class="in">
+    <div class="panel io io4">
+      <div><b id="statHadir">—</b>Hadir</div>
+      <div><b id="statLambat">—</b>Telat</div>
+      <div><b id="statIjin">—</b>Ijin</div>
+      <div><b id="statSakit">—</b>Sakit</div>
     </div>
+    <section>
+      <div class="h"><h3 id="profCalBulan">—</h3><span>Ketuk tanggalnya</span></div>
+      <div class="cal" id="profCal"></div>
+      <div class="panel dayp" id="profDay" style="display:none"></div>
+    </section>
 
     <!-- Riwayat Absensi -->
     <!-- Card ini default MINIMIZE (cuma judul + chevron) supaya halaman Profil gak panjang
@@ -384,10 +310,12 @@
 
     <div id="profilLoadingBox" class="loading-text" style="display:none"><span class="spinner-inline"></span>Memuat data...</div>
 
-    <div class="section-label" style="margin-top:18px">Lainnya</div>
-
-    <div class="profil-reset">
-      <button onclick="resetDevice()">🔄 Ganti akun / Reset HP</button>
+    <div class="aksi">
+      <button class="btn w s" onclick="masukModeHR()">Mode HR</button>
+      <!-- Slip Gaji — masih prototype, sengaja dimatiin dulu buat karyawan biasa. Tinggal balikin
+           onclick="bukaSlipGajiSaya()" dan hapus disabled kalau udah mau dirilis beneran. -->
+      <button class="btn w s" disabled>Slip gaji, segera hadir</button>
+      <button class="btn r s" onclick="resetDevice()">Ganti akun atau reset HP</button>
     </div>
   </div>
 </div>
@@ -693,6 +621,8 @@
 
 </div><!-- /.app-shell -->
 
-<script src="app.js?v=53"></script>
+<script src="karakter-data.js?v=54"></script>
+<script src="karakter.js?v=54"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>

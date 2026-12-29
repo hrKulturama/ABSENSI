@@ -93,6 +93,10 @@ Di frontend (`app.js`), satu-satunya jalur `submitAbsensi()` mengarah ke `SCRIPT
 
 Layar sambutan `#izinGate` (`index.html`, logikanya `cekIzinPertama()` / `izinMinta()` di `app.js`) muncul SEKALI setelah login pertama di sebuah HP, untuk meminta izin kamera lalu lokasi lewat tombol "Izinkan". Tidak ada perubahan backend dan tidak ada endpoint baru. Penanda "sudah ditampilkan" disimpan di `localStorage` (`absensi_izin_v1`); kalau Permissions API bilang kamera dan lokasi sudah `granted`, layarnya tidak ditampilkan sama sekali. Permintaan izin di alur absen (`getLocation()`, `startCamera()`) tidak diubah. Tidak ada izin "foto/galeri" karena web tidak punya izin itu — foto absen diambil lewat kamera. Untuk tes tampilan: buka app dengan `?izin=1` (misal `.../ABSENSI/?izin=1`), lalu login pakai PIN — layarnya dipaksa muncul walau izin sudah ada atau penanda sudah di-set.
 
+## Catatan: tema karakter kartun (frontend saja)
+
+Tampilan app memakai tema "Absensi Karakter": `tema.css` (warna, hero, nav), `karakter-data.js` (60 karakter SVG) dan `karakter.js` (menggambar karakter). Semuanya aset statis — **tidak ada endpoint baru, tidak ada perubahan backend, dan rumus skor tidak berubah**. Karakter tiap karyawan ditentukan dari hash nama (FNV-1a, nama huruf kecil, mod 60), jadi sama di semua HP tanpa perlu simpan apa pun di server. Foto profil (kalau ada) menggantikan karakter besar di halaman Profil. Untuk balik ke tema lama: hapus `<link ... tema.css>` di `index.html`.
+
 ## Aturan wajib ke depannya
 
 **Kalau ada endpoint yang dipindah backend-nya (Apps Script ↔ Vercel), file ini WAJIB diupdate di commit yang sama — jangan dipisah, jangan ditunda.**
