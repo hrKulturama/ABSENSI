@@ -168,16 +168,23 @@ function gambarUlangHalamanAktif() {
 }
 
 // ----- Layar "Pilih karakter" -----
-let kPilih = null, kAwal = null, kSimpanJalan = false;
+let kPilih = null, kAwal = null, kSimpanJalan = false, kFilter = 'semua';
 function kTampilMsg(t, ok) {
   const m = document.getElementById('kMsg');
   m.textContent = t || '';
   m.className = 'kmsg' + (t ? (ok ? ' ok' : ' err') : '');
 }
+const K_FILTER = [['semua', 'Semua'], ['L', 'Cowok'], ['P', 'Cewek']];
+function renderKarakterChips() {
+  document.getElementById('kChips').innerHTML = K_FILTER.map(([k, l]) =>
+    `<button type="button" data-f="${k}" aria-pressed="${k === kFilter}" onclick="kSetFilter('${k}')">${l}</button>`).join('');
+}
+function kSetFilter(k) { kFilter = k; renderKarakterChips(); renderKarakterGrid(); }
 function renderKarakterGrid() {
   const n = Karakter.jumlah();
   let html = '';
   for (let i = 0; i < n; i++) {
+    if (kFilter !== 'semua' && Karakter.gender(i) !== kFilter) continue;
     const pemilik = Karakter.pemilik(i, nama);
     html += `<button type="button" class="kopt${i === kPilih ? ' on' : ''}${pemilik ? ' taken' : ''}" data-i="${i}" ${pemilik ? 'disabled' : ''} onclick="pilihKarakterNo(${i})" aria-pressed="${i === kPilih}" aria-label="${escapeHtml(Karakter.namaIdx(i))}${pemilik ? ', dipakai ' + escapeHtml(pemilik) : ''}">
       ${Karakter.tileIdx(i, 'biasa', null, 64, 'kt-opt')}
@@ -188,13 +195,18 @@ function renderKarakterGrid() {
   renderKarakterPrev();
 }
 function renderKarakterPrev() {
+  const lw = Karakter.lawan(kPilih);
+  const tukar = lw === null ? '' :
+    `<button type="button" class="pill kswap" onclick="pilihKarakterNo(${lw}, true)">Lihat versi ${Karakter.gender(lw) === 'P' ? 'cewek' : 'cowok'}</button>`;
   document.getElementById('kPrev').innerHTML =
-    `<div class="kbig">${Karakter.besarIdx(kPilih, 'senang')}</div><div class="kname">${escapeHtml(Karakter.namaIdx(kPilih))}</div>`;
+    `<div class="kbig">${Karakter.besarIdx(kPilih, 'senang')}</div><div class="kname">${escapeHtml(Karakter.namaIdx(kPilih))}</div>${tukar}`;
   document.getElementById('kSimpan').disabled = kSimpanJalan || kPilih === kAwal;
 }
-function pilihKarakterNo(i) {
+function pilihKarakterNo(i, dariTukar) {
   if (kSimpanJalan) return;
   kPilih = i; kTampilMsg('');
+  // Kalau filter lagi "Cowok" lalu pindah ke versi cewek, filter ikut pindah supaya pilihannya tetap kelihatan di grid.
+  if (dariTukar && kFilter !== 'semua' && Karakter.gender(i) !== kFilter) { kFilter = Karakter.gender(i); renderKarakterChips(); renderKarakterGrid(); return; }
   document.querySelectorAll('#kGrid .kopt').forEach(b => {
     const on = Number(b.dataset.i) === i;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
@@ -207,7 +219,7 @@ function bukaPilihKarakter() {
   kAwal = Karakter.index(nama); kPilih = kAwal; kSimpanJalan = false; kTampilMsg('');
   const sudahPilih = Object.prototype.hasOwnProperty.call(Karakter.pilihan(), nama.trim().toLowerCase());
   document.getElementById('kOtomatis').style.display = sudahPilih ? '' : 'none';
-  renderKarakterGrid();
+  kFilter = 'semua'; renderKarakterChips(); renderKarakterGrid();
   document.getElementById('karakterSheet').style.display = 'block';
   document.body.style.overflow = 'hidden';
   // Segarkan daftar siapa yang sudah pakai karakter apa.
@@ -246,6 +258,8 @@ async function kirimKarakter(nomorAtauNull) {
       kTampilMsg(data.message || 'Karakter ini sudah dipakai teman. Pilih yang lain.', false);
       await muatKarakterPilihan(true);
       renderKarakterGrid();
+    } else if (data.code === 'KARAKTER_TIDAK_VALID') {
+      kTampilMsg('Karakter ini belum bisa dipakai, server belum diperbarui. Coba karakter lain dulu.', false);
     } else {
       kTampilMsg(data.message || 'Gagal menyimpan karakter. Coba lagi.', false);
     }
@@ -1171,6 +1185,15 @@ function showAbsenStep(id) {
   document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
   document.getElementById('step' + id).classList.add('active');
   perbaruiBarAbsen(String(id));
+  if (String(id) === '2') isiTileJenis();
+}
+// Tile karakter kamu di tiap pilihan jenis absen (ekspresi & warna ikut jenisnya).
+function isiTileJenis() {
+  const nm = localStorage.getItem('absensi_nama') || '';
+  document.querySelectorAll('#step2 .opt').forEach(b => {
+    const t = b.querySelector('.optt');
+    if (t) t.innerHTML = window.Karakter ? Karakter.tile(nm, b.dataset.mood, b.dataset.warna, 62, 'kt-opt') : '';
+  });
 }
 // Langkah absen sesuai jenis yang dipilih (id step di index.html):
 // keterangan (2b), bukti sakit (2c), scan QR (3), lokasi (4), selfie (5).
@@ -1719,6 +1742,8 @@ async function renderProfil() {
   const savedFoto = localStorage.getItem('absensi_foto');
   document.getElementById('profilNama').textContent = savedNama;
   const fotoEl = document.getElementById('profilFotoEl');
+  const hapusBtn = document.getElementById('hapusFotoBtn');
+  if (hapusBtn) hapusBtn.style.display = savedFoto ? '' : 'none';
   if (savedFoto) { fotoEl.innerHTML = '<img class="profil-foto-img" src="' + savedFoto + '">'; }
   else { fotoEl.innerHTML = savedNama === '—' ? '' : karakterBesarHtml(savedNama, 'senang'); }
   const subEl = document.getElementById('profilSub');
@@ -2357,6 +2382,13 @@ function tutupCropFoto() {
   document.getElementById('fotoCropImg').removeAttribute('src');
 }
 
+// Hapus foto profil: foto cuma tersimpan di HP ini, jadi cukup buang dari sini; tampilan balik ke karakter.
+function hapusFotoProfil() {
+  if (!confirm('Hapus foto profil? Nanti tampilannya balik ke karaktermu.')) return;
+  try { localStorage.removeItem('absensi_foto'); } catch (e) { /* abaikan */ }
+  renderProfil();
+}
+
 function simpanCropFoto() {
   if (!FotoCrop.img) return;
   try {
@@ -2369,6 +2401,7 @@ function simpanCropFoto() {
     // Tampilkan dulu — jadi kelihatan walau penyimpanan HP penuh.
     document.getElementById('profilFotoEl').innerHTML = '<img class="profil-foto-img" src="' + dataUrl + '">';
     tutupCropFoto();
+    const hb = document.getElementById('hapusFotoBtn'); if (hb) hb.style.display = '';
     try { localStorage.setItem('absensi_foto', dataUrl); }
     catch (e) { alert('Foto sudah tampil, tapi gagal disimpan di HP ini (penyimpanan penuh), jadi bisa hilang saat app ditutup.'); }
   } catch (e) {
@@ -2475,6 +2508,25 @@ function hrTab(which) {
   document.getElementById('hrCardBulanan').style.display = hrTabAktif === 'rekap' ? '' : 'none';
   document.getElementById('hrTabHari').classList.toggle('on', hrTabAktif === 'hari');
   document.getElementById('hrTabRekap').classList.toggle('on', hrTabAktif === 'rekap');
+}
+
+// Tab di header Mode HR dari halaman mana pun (Karyawan, Payroll, Detail pakai header yang sama).
+function hrKeTab(which) {
+  if (which === 'karyawan') { hrGoToKaryawan(); return; }
+  if (which === 'payroll') { hrGoToPayroll(); return; }
+  hrTabAktif = which === 'rekap' ? 'rekap' : 'hari';
+  hrGoPage('home');
+}
+// Tile karakter kecil untuk daftar HR (balik ke inisial kalau karakter belum ke-load).
+function hrTile(nama, mood, warna, px) {
+  return window.Karakter ? Karakter.tile(nama, mood, warna, px, 'kt-hr') : avatarKarakter(nama, null, px, 'kt-hr');
+}
+function hrToggleTambah() {
+  const panel = document.getElementById('hrTambahPanel');
+  const buka = panel.style.display === 'none';
+  panel.style.display = buka ? '' : 'none';
+  document.getElementById('hrTambahToggle').textContent = buka ? 'Tutup' : 'Tambah karyawan';
+  if (buka) document.getElementById('hrTambahNama').focus();
 }
 
 // ===== GATE =====
@@ -2776,6 +2828,7 @@ function hrOpenDetailFromRekap(nama) {
 function hrShowDetail(nama, absensi, month, year, tanggal) {
   hrSelectedNama = nama;
   document.getElementById('hrDetailNama').textContent = nama;
+  document.getElementById('hrDetailAvatar').innerHTML = hrTile(nama, 'senang', '#8fd694', 96);
   document.getElementById('hrDetailPeriodeLabel').textContent = tanggal
     ? (tanggal + ' ' + HR_BULAN_NAMES[month - 1] + ' ' + year)
     : (HR_BULAN_NAMES[month - 1] + ' ' + year);
@@ -2890,8 +2943,13 @@ function hrRenderPayrollList() {
     const namaSafe = escapeHtml(e.nama);
     return `<div class="hr-payroll-item" id="hrPayrollItem${idx}">
       <div class="hr-payroll-head" onclick="hrTogglePayrollDetail(${idx})">
-        <div class="hr-payroll-nama">${namaSafe}<span class="hr-payroll-chevron">▾</span></div>
+        <div class="hr-py-av">${hrTile(e.nama, 'biasa', '#fff1d0', 50)}</div>
+        <div class="hr-py-info">
+          <div class="hr-payroll-nama">${namaSafe}</div>
+          <div class="hr-py-sub">Pokok ${fmtRupiah(e.gajiPokok)}</div>
+        </div>
         <div class="hr-payroll-total">${fmtRupiah(e.totalGaji)}</div>
+        <span class="hr-payroll-chevron" aria-hidden="true">▾</span>
       </div>
       <div class="hr-payroll-detail">
         <div class="hr-payroll-row"><span>Gaji Pokok</span><span>${fmtRupiah(e.gajiPokok)}</span></div>
@@ -2901,17 +2959,22 @@ function hrRenderPayrollList() {
         <div class="hr-payroll-row"><span>Jam Lembur</span><span>${e.totalJamLembur} jam</span></div>
         <div class="hr-payroll-row"><span>Total Lembur</span><span>${fmtRupiah(e.totalLembur)}</span></div>
         <div class="hr-payroll-row total-row"><span>Total Gaji</span><span>${fmtRupiah(e.totalGaji)}</span></div>
-        <div class="info-text" style="text-align:left; margin-top:8px; font-size:11px">${escapeHtml(e.catatan || '')}</div>
-        <button class="btn btn-secondary" style="margin-top:10px" onclick="event.stopPropagation(); hrUnduhSlipGaji('${namaSafe.replace(/'/g, "\\'")}', ${e.bulan}, ${e.tahun}, ${idx})">📄 Unduh PDF Slip Gaji</button>
+        <div class="info-text" style="text-align:left; margin-top:8px; font-size:12px">${escapeHtml(e.catatan || '')}</div>
+        <button class="btn s" style="margin-top:10px" onclick="event.stopPropagation(); hrUnduhSlipGaji('${namaSafe.replace(/'/g, "\\'")}', ${e.bulan}, ${e.tahun}, ${idx})">Unduh PDF Slip Gaji</button>
         <div id="hrPdfStatus${idx}"></div>
       </div>
     </div>`;
   }).join('');
 
   if (bermasalah.length) {
-    html += bermasalah.map(e => `<div class="hr-payroll-item">
-      <div class="hr-payroll-nama">${escapeHtml(e.nama)}</div>
-      <div class="hr-payroll-warn">⚠️ ${escapeHtml(e.error)}</div>
+    html += bermasalah.map(e => `<div class="hr-payroll-item hr-py-bad">
+      <div class="hr-payroll-head">
+        <div class="hr-py-av">${hrTile(e.nama, 'bingung', '#e4dad5', 50)}</div>
+        <div class="hr-py-info">
+          <div class="hr-payroll-nama">${escapeHtml(e.nama)}</div>
+          <div class="hr-payroll-warn">${escapeHtml(e.error)}</div>
+        </div>
+      </div>
     </div>`).join('');
   }
 
@@ -3047,22 +3110,19 @@ function hrRenderKaryawanList() {
   container.innerHTML = sorted.map(k => {
     const namaSafe = escapeHtml(k.nama);
     const badgePin = k.terdaftar
-      ? '<span class="hr-kr-pin-badge terdaftar">🔒 PIN aktif</span>'
+      ? '<span class="hr-kr-pin-badge terdaftar">PIN aktif</span>'
       : '<span class="hr-kr-pin-badge kosong">Belum daftar PIN</span>';
     return `<div class="hr-kr-item">
+      <div class="hr-kr-av">${hrTile(k.nama, 'biasa', k.terdaftar ? '#8fd694' : '#fff1d0', 52)}</div>
       <div class="hr-kr-info">
         <div class="hr-kr-nama">${namaSafe}</div>
-        <div class="hr-kr-meta">
-          ${hrRoleSelectHtml(k)}
-          ${badgePin}
-        </div>
+        <div class="hr-kr-meta">${badgePin}</div>
       </div>
-      <button class="hr-kr-reset-btn" ${k.terdaftar ? '' : 'disabled'} onclick="hrResetPinKaryawan('${namaSafe.replace(/'/g, "\\'")}')">
-        Reset PIN
-      </button>
-      <button class="hr-kr-reset-btn" data-nama="${namaSafe.replace(/"/g, '&quot;')}" onclick="hrHapusKaryawan(this.dataset.nama, this)">
-        Hapus
-      </button>
+      <div class="hr-kr-aksi">
+        ${hrRoleSelectHtml(k)}
+        <button class="hr-kr-reset-btn" ${k.terdaftar ? '' : 'disabled'} onclick="hrResetPinKaryawan('${namaSafe.replace(/'/g, "\\'")}')">Reset PIN</button>
+        <button class="hr-kr-reset-btn hapus" data-nama="${namaSafe.replace(/"/g, '&quot;')}" onclick="hrHapusKaryawan(this.dataset.nama, this)">Hapus</button>
+      </div>
     </div>`;
   }).join('');
 }
@@ -3337,7 +3397,7 @@ function hrRenderDetailRiwayat(absensi, month, year) {
     }).join('');
 
     return `<div class="riwayat-day-card">
-      <div class="riwayat-day-title" style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-family:var(--font-display); font-weight:800; font-size:13px; color:var(--ink); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:8px">${dayName}, Tgl ${tgl} ${dinasBadge}${poinBadge}</div>
+      <div class="riwayat-day-title hr-dt-title">${dayName}, Tgl ${tgl} ${dinasBadge}${poinBadge}</div>
       ${itemsHtml}
       ${catatanHtml}
     </div>`;

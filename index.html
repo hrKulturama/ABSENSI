@@ -19,8 +19,8 @@
      didownload & di-parse browser SEMUA orang di SETIAP buka app, walau
      sesi itu gak pernah nyentuh salah satu fiturnya. Sekarang dimuat on-demand
      lewat loadScriptOnce() di app.js, pas beneran dibutuhin doang. -->
-<link rel="stylesheet" href="style.css?v=58">
-<link rel="stylesheet" href="tema.css?v=58">
+<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="tema.css?v=59">
 </head>
 <body>
 <div class="splash" id="splash" aria-hidden="true"><div class="sp a"></div><img class="lg" src="img/logo-y.png" width="210" height="179" alt=""><div class="sp b"></div></div>
@@ -105,6 +105,7 @@
       <h2>Pilih karakter</h2>
     </div>
     <div class="kprev" id="kPrev"></div>
+    <div class="kchips" id="kChips" role="group" aria-label="Filter karakter"></div>
     <div class="kgrid" id="kGrid"></div>
     <div class="kfoot">
       <div id="kMsg" class="kmsg"></div>
@@ -198,17 +199,16 @@
       </div>
     </div>
     <div class="step" id="step2">
-      <div class="card">
-        <p class="info-text">Pilih jenis absensi</p>
-        <div class="jenis-label-absen">Di Kantor</div>
-        <button class="jenis-btn" id="jenisBtnMasuk" onclick="pilihJenis('Absen Masuk',true,false,false)">🟢 Absen Masuk</button>
-        <button class="jenis-btn" id="jenisBtnPulang" onclick="pilihJenis('Absen Pulang',true,false,false)">🔴 Absen Pulang</button>
-        <button class="jenis-btn" onclick="pilihJenis('Ijin dari Kantor',true,true,false)">📝 Ijin dari Kantor</button>
-        <div class="jenis-label-absen" style="margin-top:14px">Di Luar Kantor</div>
-        <button class="jenis-btn" onclick="pilihJenis('Dinas Lapangan dari Rumah',false,true,false)">🚗 Dinas Lapangan dari Rumah</button>
-        <button class="jenis-btn" onclick="pilihJenis('Ijin dari Rumah',false,true,false)">📝 Ijin dari Rumah</button>
-        <button class="jenis-btn" onclick="pilihJenis('Pulang dari Luar',false,true,false)">🔚 Pulang dari Luar</button>
-        <button class="jenis-btn" onclick="pilihJenis('Sakit',false,true,true)">🤒 Sakit</button>
+      <div class="jenis-grup">
+        <div class="jenis-label-absen">Di kantor</div>
+        <button class="opt jenis-btn" id="jenisBtnMasuk" data-mood="senang" data-warna="#8fd694" onclick="pilihJenis('Absen Masuk',true,false,false)"><span class="optt"></span><span class="optx"><b>Absen masuk</b><small>Scan QR kantor, cek lokasi, lalu selfie.</small></span></button>
+        <button class="opt jenis-btn" id="jenisBtnPulang" data-mood="sip" data-warna="#f7a8c4" onclick="pilihJenis('Absen Pulang',true,false,false)"><span class="optt"></span><span class="optx"><b>Absen pulang</b><small>Scan QR kantor, cek lokasi, lalu selfie.</small></span></button>
+        <button class="opt jenis-btn" data-mood="biasa" data-warna="#b9a5f2" onclick="pilihJenis('Ijin dari Kantor',true,true,false)"><span class="optt"></span><span class="optx"><b>Ijin dari kantor</b><small>Keluar pas jam kerja. Tulis alasan, scan QR, selfie.</small></span></button>
+        <div class="jenis-label-absen">Di luar kantor</div>
+        <button class="opt jenis-btn" data-mood="senang" data-warna="#4fb8a8" onclick="pilihJenis('Dinas Lapangan dari Rumah',false,true,false)"><span class="optt"></span><span class="optx"><b>Dinas lapangan dari rumah</b><small>Berangkat dari rumah, nggak perlu scan QR kantor.</small></span></button>
+        <button class="opt jenis-btn" data-mood="biasa" data-warna="#b9a5f2" onclick="pilihJenis('Ijin dari Rumah',false,true,false)"><span class="optt"></span><span class="optx"><b>Ijin dari rumah</b><small>Telat atau nggak masuk. Kecatat jadi catatan hari ini.</small></span></button>
+        <button class="opt jenis-btn" data-mood="sip" data-warna="#f7a8c4" onclick="pilihJenis('Pulang dari Luar',false,true,false)"><span class="optt"></span><span class="optx"><b>Pulang dari luar</b><small>Selesai dinas, pulang dari luar kantor.</small></span></button>
+        <button class="opt jenis-btn" data-mood="sakit" data-warna="#7cc6fe" onclick="pilihJenis('Sakit',false,true,true)"><span class="optt"></span><span class="optx"><b>Sakit</b><small>Kirim screenshot chat ke atasan. Nggak perlu selfie.</small></span></button>
       </div>
     </div>
     <div class="step" id="step2b">
@@ -305,6 +305,7 @@
         <div class="pbtn">
           <button class="btn w s" onclick="bukaPilihKarakter()">Ganti karakter</button>
           <button class="btn w s" onclick="document.getElementById('fotoInput').click()">Ganti foto</button>
+          <button class="btn w s" id="hapusFotoBtn" style="display:none" onclick="hapusFotoProfil()">Hapus foto</button>
         </div>
         <input type="file" id="fotoInput" accept="image/*" style="display:none" onchange="gantiProfilFoto(event)">
       </div>
@@ -451,22 +452,33 @@
 
   <!-- DETAIL KARYAWAN -->
   <div class="page" id="page-hr-detail">
-    <div class="hr-top-bar">
-      <div class="hr-back-btn" onclick="hrBackToHome()">←</div>
-      <h1 id="hrDetailNama">—</h1>
+  <div class="hr-head">
+    <div class="bar">
+      <button class="bk" onclick="hrBackToHome()" aria-label="Kembali"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Detail karyawan</h2>
+      <img class="lg" src="img/logo-y.png" width="50" height="43" alt="Shoe Police">
     </div>
-    <div id="hrDetailPeriodeLabel" class="info-text" style="margin-top:-8px"></div>
-
-    <div class="stat-ticket">
-      <div class="stat-grid-4">
-        <div class="stat-item s-hadir"><div class="s-num" id="hrDStatHadir">—</div><div class="s-label">Hadir</div></div>
-        <div class="stat-item s-sakit"><div class="s-num" id="hrDStatSakit">—</div><div class="s-label">Sakit</div></div>
-        <div class="stat-item s-ijin"><div class="s-num" id="hrDStatIjin">—</div><div class="s-label">Ijin</div></div>
-        <div class="stat-item s-lambat"><div class="s-num" id="hrDStatLambat">—</div><div class="s-label">Terlambat</div></div>
+  </div>
+    <div class="in hr-in">
+      <div class="dt-top">
+        <span class="dt-av" id="hrDetailAvatar"></span>
+        <div class="dt-who">
+          <h2 id="hrDetailNama">—</h2>
+          <span class="pill" id="hrDetailPeriodeLabel"></span>
+        </div>
       </div>
-    </div>
 
-    <div id="hrDetailRiwayat"></div>
+      <div class="stat-ticket">
+        <div class="stat-grid-4">
+          <div class="stat-item s-hadir"><div class="s-num" id="hrDStatHadir">—</div><div class="s-label">Hadir</div></div>
+          <div class="stat-item s-sakit"><div class="s-num" id="hrDStatSakit">—</div><div class="s-label">Sakit</div></div>
+          <div class="stat-item s-ijin"><div class="s-num" id="hrDStatIjin">—</div><div class="s-label">Ijin</div></div>
+          <div class="stat-item s-lambat"><div class="s-num" id="hrDStatLambat">—</div><div class="s-label">Terlambat</div></div>
+        </div>
+      </div>
+
+      <div id="hrDetailRiwayat"></div>
+    </div>
   </div>
 
   <!-- LAPORAN WA (preview + kirim) -->
@@ -519,66 +531,84 @@
 
   <!-- KELOLA PIN KARYAWAN -->
   <div class="page" id="page-hr-karyawan">
-    <div class="hr-top-bar">
-      <div class="hr-back-btn" onclick="hrBackToHome()">←</div>
-      <h1>Kelola Karyawan</h1>
+  <div class="hr-head">
+    <div class="bar">
+      <button class="bk" onclick="keluarModeHR()" aria-label="Kembali"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Mode HR</h2>
+      <img class="lg" src="img/logo-y.png" width="50" height="43" alt="Shoe Police">
     </div>
-    <p class="info-text" style="margin-top:-8px; margin-bottom:14px; text-align:left">
-      Reset PIN dipakai kalau ada yang lupa PIN atau ganti HP. Setelah direset, orang itu perlu daftar ulang PIN baru dari awal.
-    </p>
+      <div class="tabs" role="tablist">
+        <button type="button" onclick="hrKeTab('hari')">Hari ini</button>
+        <button type="button" onclick="hrKeTab('rekap')">Rekap</button>
+        <button type="button" class="on" onclick="hrKeTab('karyawan')">Karyawan</button>
+        <button type="button" onclick="hrKeTab('payroll')">Payroll</button>
+      </div>
+  </div>
+    <div class="in hr-in">
+      <p class="info-text">Reset PIN dipakai kalau ada yang lupa PIN atau ganti HP. Setelah direset, orang itu perlu daftar ulang PIN baru dari awal.</p>
 
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-title">➕ Tambah Karyawan</div>
-      <input type="text" id="hrTambahNama" placeholder="Nama karyawan" maxlength="60" autocomplete="off">
-      <select id="hrTambahRole">
-        <option value="">— Pilih role —</option>
-        <option value="produksi">produksi</option>
-        <option value="kreatif">kreatif</option>
-        <option value="manager">manager</option>
-        <option value="markom">markom</option>
-        <option value="hr">hr</option>
-        <option value="admin">admin (superuser eksternal, tidak ikut absen)</option>
-      </select>
-      <button class="btn" id="hrTambahBtn" onclick="hrTambahKaryawan()">Tambah</button>
-      <div id="hrTambahStatusBox"></div>
-    </div>
+      <button class="btn s" id="hrTambahToggle" onclick="hrToggleTambah()">Tambah karyawan</button>
+      <div class="panel hr-tambah" id="hrTambahPanel" style="display:none">
+        <input type="text" id="hrTambahNama" placeholder="Nama karyawan" maxlength="60" autocomplete="off">
+        <select id="hrTambahRole">
+          <option value="">— Pilih role —</option>
+          <option value="produksi">produksi</option>
+          <option value="kreatif">kreatif</option>
+          <option value="manager">manager</option>
+          <option value="markom">markom</option>
+          <option value="hr">hr</option>
+          <option value="admin">admin (superuser eksternal, tidak ikut absen)</option>
+        </select>
+        <button class="btn" id="hrTambahBtn" onclick="hrTambahKaryawan()">Tambah</button>
+        <div id="hrTambahStatusBox"></div>
+      </div>
 
-    <div class="card">
-      <input type="text" class="hr-kr-search" id="hrKrSearch" placeholder="Cari nama…" oninput="hrRenderKaryawanList()">
-      <div id="hrKrLoadingBox" class="loading-text"><span class="spinner-inline"></span>Memuat data...</div>
-      <div id="hrKrErrorBox"></div>
-      <div id="hrKrList"></div>
+      <div class="hr-kr-wrap">
+        <input type="text" class="hr-kr-search" id="hrKrSearch" placeholder="Cari nama…" oninput="hrRenderKaryawanList()">
+        <div id="hrKrLoadingBox" class="loading-text"><span class="spinner-inline"></span>Memuat data...</div>
+        <div id="hrKrErrorBox"></div>
+        <div id="hrKrList"></div>
+      </div>
     </div>
   </div>
 
   <!-- REVIEW PAYROLL -->
   <div class="page" id="page-hr-payroll">
-    <div class="hr-top-bar">
-      <div class="hr-back-btn" onclick="hrBackToHome()">←</div>
-      <h1>Review Payroll</h1>
+  <div class="hr-head">
+    <div class="bar">
+      <button class="bk" onclick="keluarModeHR()" aria-label="Kembali"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Mode HR</h2>
+      <img class="lg" src="img/logo-y.png" width="50" height="43" alt="Shoe Police">
     </div>
-    <p class="info-text" style="margin-top:-8px; margin-bottom:14px; text-align:left">
-      Gaji pokok gak pernah dipotong — yang naik-turun cuma Tunjangan Kehadiran & Lembur, mengikuti data absensi bulan yang dipilih. BPJS &amp; PPh21 belum termasuk, cek manual sebelum penggajian jalan.
-    </p>
-
-    <div class="card">
-      <div class="hr-filter-row">
-        <select id="hrPayrollBulan"></select>
-        <input type="number" id="hrPayrollTahun" min="2020" max="2100">
+      <div class="tabs" role="tablist">
+        <button type="button" onclick="hrKeTab('hari')">Hari ini</button>
+        <button type="button" onclick="hrKeTab('rekap')">Rekap</button>
+        <button type="button" onclick="hrKeTab('karyawan')">Karyawan</button>
+        <button type="button" class="on" onclick="hrKeTab('payroll')">Payroll</button>
       </div>
-      <button class="btn" onclick="hrLoadPayroll()">Tampilkan</button>
-    </div>
+  </div>
+    <div class="in hr-in">
+      <p class="info-text">Gaji pokok gak pernah dipotong — yang naik-turun cuma Tunjangan Kehadiran &amp; Lembur, mengikuti data absensi bulan yang dipilih. BPJS &amp; PPh21 belum termasuk, cek manual sebelum penggajian jalan.</p>
 
-    <div class="card" id="hrPayrollTotalCard" style="display:none">
-      <div class="card-title">💰 Total Payroll Bulan Ini</div>
-      <div id="hrPayrollTotalNum" style="font-family:var(--font-display); font-size:26px; font-weight:800; color:var(--mint-deep)">—</div>
-      <div class="muted" id="hrPayrollTotalSub" style="font-size:12.5px; margin-top:4px"></div>
-    </div>
+      <div class="hr-py-filter">
+        <div class="hr-filter-row">
+          <select id="hrPayrollBulan"></select>
+          <input type="number" id="hrPayrollTahun" min="2020" max="2100">
+        </div>
+        <button class="btn" onclick="hrLoadPayroll()">Tampilkan</button>
+      </div>
 
-    <div class="card">
-      <div id="hrPayrollLoadingBox" class="loading-text"><span class="spinner-inline"></span>Memuat data...</div>
-      <div id="hrPayrollErrorBox"></div>
-      <div id="hrPayrollList"></div>
+      <div class="panel py-total" id="hrPayrollTotalCard" style="display:none">
+        <small>Total payroll bulan ini</small>
+        <div class="d" id="hrPayrollTotalNum">—</div>
+        <div class="sub" id="hrPayrollTotalSub"></div>
+      </div>
+
+      <div class="hr-py-list">
+        <div id="hrPayrollLoadingBox" class="loading-text"><span class="spinner-inline"></span>Memuat data...</div>
+        <div id="hrPayrollErrorBox"></div>
+        <div id="hrPayrollList"></div>
+      </div>
     </div>
   </div>
 
@@ -662,8 +692,9 @@
 
 </div><!-- /.app-shell -->
 
-<script src="karakter-data.js?v=58"></script>
-<script src="karakter.js?v=58"></script>
-<script src="app.js?v=58"></script>
+<script src="karakter-data.js?v=59"></script>
+<script src="karakter-gender.js?v=59"></script>
+<script src="karakter.js?v=59"></script>
+<script src="app.js?v=59"></script>
 </body>
 </html>

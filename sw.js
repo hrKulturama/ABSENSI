@@ -1,15 +1,16 @@
 // Service worker untuk Absensi Karyawan PWA
 // Naikkan versi ini (v1 -> v2 -> ...) tiap kali update index.html biar cache lama dibuang otomatis
-const CACHE_NAME = 'absensi-cache-v58';
+const CACHE_NAME = 'absensi-cache-v59';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=58',
-  './tema.css?v=58',
-  './karakter-data.js?v=58',
-  './karakter.js?v=58',
-  './app.js?v=58',
+  './style.css?v=59',
+  './tema.css?v=59',
+  './karakter-data.js?v=59',
+  './karakter-gender.js?v=59',
+  './karakter.js?v=59',
+  './app.js?v=59',
   './manifest.json',
   './img/logo-d.png',
   './img/logo-y.png',

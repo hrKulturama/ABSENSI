@@ -1,5 +1,7 @@
-/* Avatar karakter kartun. Tiap karyawan dapat 1 dari 60 karakter: pilihannya sendiri (disimpan di server,
-   lewat getKarakter/setKarakter) atau, kalau belum memilih, dihitung dari namanya (sama di semua HP). Ekspresi ikut status absen.
+/* Avatar karakter kartun. Ada 60 karakter asli + varian cowok/cewe-nya (nomor 60 dst, dirakit karakter-gender.js).
+   Tiap karyawan dapat 1 karakter: pilihannya sendiri (disimpan di server, lewat getKarakter/setKarakter) atau,
+   kalau belum memilih, dihitung dari namanya di antara 60 karakter ASLI saja (sama di semua HP, dan tidak bergeser
+   walau varian ditambah). Ekspresi ikut status absen.
    Kalau karakter-data.js belum ke-load / gagal, semua fungsi balik ke inisial nama. */
 (function () {
   var D = window.KARAKTER_DATA, uid = 0;
@@ -28,7 +30,7 @@
   function index(nama) {
     if (!D) return 0;
     var p = PILIH[kunci(nama)];
-    return (p != null && p < D.C.length) ? p : hash(nama) % D.C.length;
+    return (p != null && p < D.C.length) ? p : hash(nama) % (D.A || D.C.length);
   }
   // Siapa (selain 'kecuali') yang sudah memilih karakter nomor i. Balik nama (huruf kapital di awal) atau ''.
   function pemilik(i, kecuali) {
@@ -87,6 +89,9 @@
   function besarIdx(i, mood) { return D ? face(i, mood || 'biasa', false) : ''; }
   function namaIdx(i) { return D && D.C[i] ? D.C[i].n : ''; }
   function jumlah() { return D ? D.C.length : 0; }
+  // 'L' (cowok) atau 'P' (cewek); lawan(i) = nomor versi lawan jenisnya (atau null).
+  function gender(i) { return D && D.gender ? (D.gender[i] || (D.C[i] && D.C[i].l ? 'P' : 'L')) : (D && D.C[i] && D.C[i].l ? 'P' : 'L'); }
+  function lawan(i) { return D && D.lawan && D.lawan[i] != null ? D.lawan[i] : null; }
 
   // Dari hasil timStatus() / ringkasan hari ini -> mood + warna.
   function dariStatus(st) { return { mood: st.mood || 'biasa', warna: WARNA[st.kode] || WARNA.netral }; }
@@ -95,5 +100,5 @@
   function besar(nama, mood) { return D ? face(index(nama), mood || 'biasa', false) : ''; }
   function namaKarakter(nama) { return D ? D.C[index(nama)].n : ''; }
 
-  window.Karakter = { setPilihan: setPilihan, pilihan: pilihan, pemilik: pemilik, tileIdx: tileIdx, besarIdx: besarIdx, namaIdx: namaIdx, jumlah: jumlah, besar: besar, nama: namaKarakter, tile: tile, index: index, warna: WARNA, siap: function () { return !!D; }, dariStatus: dariStatus };
+  window.Karakter = { setPilihan: setPilihan, pilihan: pilihan, pemilik: pemilik, tileIdx: tileIdx, besarIdx: besarIdx, namaIdx: namaIdx, jumlah: jumlah, gender: gender, lawan: lawan, besar: besar, nama: namaKarakter, tile: tile, index: index, warna: WARNA, siap: function () { return !!D; }, dariStatus: dariStatus };
 })();

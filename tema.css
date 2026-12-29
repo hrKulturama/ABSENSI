@@ -554,3 +554,113 @@ body:has(#page-absen.active) { padding-bottom: env(safe-area-inset-bottom, 0px);
 .fin { min-height: 100vh; box-sizing: border-box; }
 #page-absen.fin-mode .absen-in { padding: 0; }
 .cek { margin-bottom: 18px; }
+
+/* ============================================================
+   TAHAP 4 — Detail karyawan, Kelola Karyawan, Review Payroll, Pilih jenis absen
+   (disamakan dengan prototipe "Absensi Karakter")
+   ============================================================ */
+
+/* Mode HR: halaman anak pakai header gelap yang sama + tanpa nav bawah (seperti prototipe) */
+#page-hr-detail, #page-hr-karyawan, #page-hr-payroll { padding: 0; }
+#page-hr-root .hr-in { padding-top: 32px; }
+body:has(#page-hr-root.active) .bottom-nav { display: none; }
+#page-hr-detail .hr-head .bar h2, #page-hr-karyawan .hr-head .bar h2, #page-hr-payroll .hr-head .bar h2 { font-size: 23px; }
+#page-hr-root .hr-in > .info-text { text-align: left; margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-soft); }
+
+/* ---- Detail karyawan ---- */
+.dt-top { display: flex; align-items: center; gap: 16px; }
+.dt-av .kt { border-radius: 28px; }
+.dt-who { min-width: 0; }
+.dt-who h2 { font-size: 30px; line-height: 1.1; overflow-wrap: anywhere; margin-bottom: 6px; }
+#page-hr-detail .stat-ticket { border: 0; background: none; box-shadow: none; padding: 0; }
+#page-hr-detail .stat-grid-4 { gap: 8px; }
+#page-hr-detail .stat-item { border: 0; border-radius: 18px; padding: 14px 4px 12px; }
+#page-hr-detail .stat-item .s-num { font: 800 30px/1.1 var(--font-display); }
+#page-hr-detail .stat-item .s-label { font: 700 12px var(--font-body); letter-spacing: .2px; margin-top: 3px; }
+#page-hr-detail .s-hadir { background: #dff2dc; } #page-hr-detail .s-sakit { background: #fff0c8; }
+#page-hr-detail .s-ijin { background: #ece6fb; } #page-hr-detail .s-lambat { background: #fde1de; }
+#hrDetailRiwayat { display: grid; gap: 14px; }
+#hrDetailRiwayat .riwayat-day-card { background: #fff; border: 0; box-shadow: none; border-radius: 24px; padding: 16px 18px 10px; margin: 0; }
+#hrDetailRiwayat .hr-dt-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; font: 800 15px var(--font-display); letter-spacing: .5px; text-transform: uppercase; color: var(--ink); }
+#hrDetailRiwayat .riwayat-poin-badge { margin-left: auto; font: 800 13px var(--font-display); letter-spacing: .3px; padding: 4px 12px; text-transform: uppercase; }
+#hrDetailRiwayat .riwayat-item { gap: 14px; padding: 12px 0; border-bottom: 2px solid #eadfda; }
+#hrDetailRiwayat .riwayat-item:last-of-type { border-bottom: 0; }
+#hrDetailRiwayat .riwayat-icon { width: 48px; height: 48px; border: 0; border-radius: 16px; background: #f3ece8; font-size: 24px; }
+#hrDetailRiwayat .riwayat-jenis { font: 800 18px/1.2 var(--font-display); }
+#hrDetailRiwayat .riwayat-meta { font: 700 15px var(--font-body); color: var(--ink-soft); margin-top: 1px; }
+#hrDetailRiwayat .riwayat-ket { font-size: 14px; font-style: normal; color: var(--ink-soft); }
+#hrDetailRiwayat .riwayat-lambat { font: 800 12px var(--font-body); background: #fde1de; color: #a5141f; border: 0; padding: 2px 10px; border-radius: 99px; }
+#hrDetailRiwayat .riwayat-item-hint { font: 700 14px var(--font-body); color: var(--ink-soft); text-decoration: underline; text-decoration-color: var(--yellow); text-decoration-thickness: 3px; text-underline-offset: 3px; align-self: flex-start; display: inline-block; }
+#hrDetailRiwayat .riwayat-note { margin: 4px 0 8px; padding: 10px 14px; border-radius: 16px; font-size: 14px; }
+#hrDetailRiwayat .riwayat-dinas-badge { background: #ece6fb; color: #4a3a8a; border: 0; border-radius: 99px; padding: 2px 10px; }
+
+/* ---- Kelola Karyawan ---- */
+#hrTambahToggle { width: 100%; }
+.hr-tambah { display: grid; gap: 10px; }
+.hr-tambah input, .hr-tambah select, .hr-tambah .btn { margin: 0; }
+.hr-kr-wrap { display: grid; gap: 4px; }
+#page-hr-karyawan .hr-kr-search { height: 50px; margin: 0 0 6px; padding: 0 16px; border: 2px solid #eadfda; border-radius: 16px; background: #fff; font-size: 16px; }
+#page-hr-karyawan .hr-kr-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; align-items: center; padding: 12px 0; border: 0; border-bottom: 2px solid #eadfda; border-radius: 0; background: none; }
+#page-hr-karyawan .hr-kr-item:last-child { border-bottom: 0; }
+.hr-kr-av .kt { width: 56px !important; height: 56px !important; }
+#page-hr-karyawan .hr-kr-nama { font: 800 19px/1.2 var(--font-body); overflow-wrap: anywhere; }
+#page-hr-karyawan .hr-kr-meta { margin-top: 1px; }
+#page-hr-karyawan .hr-kr-pin-badge { font: 600 15px var(--font-body); color: var(--ink-soft); }
+#page-hr-karyawan .hr-kr-pin-badge.kosong { color: #8c8087; }
+.hr-kr-aksi { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+#page-hr-karyawan .hr-kr-role-select { flex: 1; min-width: 0; width: auto; height: 44px; min-height: 44px; padding: 0 12px; border: 2px solid #8b7d83; border-radius: 14px; background: #fff; color: var(--ink); font: 700 16px var(--font-body); letter-spacing: 0; text-transform: none; }
+#page-hr-karyawan .hr-kr-reset-btn { flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: #eadfda; color: var(--ink); font: 800 15px var(--font-display); }
+#page-hr-karyawan .hr-kr-reset-btn.hapus { background: #fbe1de; color: #a5141f; }
+#page-hr-karyawan .hr-kr-reset-btn:disabled { opacity: .4; }
+
+/* ---- Review Payroll ---- */
+.hr-py-filter { display: grid; gap: 10px; }
+.hr-py-filter .hr-filter-row { display: flex; gap: 10px; }
+.hr-py-filter select { flex: 1; min-width: 0; }
+.hr-py-filter input { width: 118px; flex: none; }
+.hr-py-filter select, .hr-py-filter input { margin: 0; height: 50px; }
+.hr-py-filter .btn { margin: 0; }
+.py-total { background: #8fd694; padding: 16px 18px; }
+.py-total small { display: block; font: 700 14px var(--font-body); }
+.py-total .d { font: 800 34px/1.15 var(--font-display); }
+.py-total .sub { font: 600 14px var(--font-body); margin-top: 2px; }
+.hr-py-list { display: grid; }
+#page-hr-payroll .hr-payroll-item { border: 0; border-bottom: 2px solid #eadfda; border-radius: 0; background: none; padding: 10px 0; }
+#page-hr-payroll .hr-payroll-item:last-child { border-bottom: 0; }
+#page-hr-payroll .hr-payroll-head { display: flex; align-items: center; gap: 12px; }
+.hr-py-av .kt { width: 52px !important; height: 52px !important; }
+.hr-py-info { flex: 1; min-width: 0; }
+#page-hr-payroll .hr-payroll-nama { font: 800 18px/1.25 var(--font-body); }
+.hr-py-sub { font: 600 14px var(--font-body); color: var(--ink-soft); }
+#page-hr-payroll .hr-payroll-total { font: 800 18px var(--font-display); color: var(--ink); }
+#page-hr-payroll .hr-payroll-chevron { margin: 0; color: var(--ink-soft); }
+#page-hr-payroll .hr-payroll-detail { border-top: 0; margin-top: 8px; padding: 6px 0 4px; }
+#page-hr-payroll .hr-payroll-row { font: 600 15px var(--font-body); padding: 4px 0; }
+#page-hr-payroll .hr-payroll-row.total-row { border-top: 2px solid #eadfda; margin-top: 6px; padding-top: 8px; }
+#page-hr-payroll .hr-payroll-row.total-row span:last-child { color: var(--ink); font: 800 18px var(--font-display); }
+#page-hr-payroll .hr-payroll-warn { font: 600 14px/1.35 var(--font-body); color: #a5141f; margin: 0; }
+
+/* ---- Pilih jenis absen ---- */
+#step2 .jenis-grup { display: grid; gap: 12px; }
+#step2 .jenis-label-absen { margin: 8px 0 -2px; }
+#step2 .jenis-label-absen:first-child { margin-top: 0; }
+#step2 .opt { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; margin: 0; min-height: 86px; padding: 10px 14px 10px 10px; border: 0; border-radius: 22px; background: #fff; color: var(--ink); text-align: left; cursor: pointer; font-family: var(--font-body); font-weight: 400; transition: transform .18s cubic-bezier(.3,1.8,.5,1); }
+#step2 .opt:active { transform: scale(.97) rotate(-.6deg); background: #fff; }
+#step2 .opt .optt { flex: none; width: 62px; height: 62px; }
+#step2 .opt .optt .kt { width: 62px !important; height: 62px !important; border-radius: 20px; }
+#step2 .opt .optx { min-width: 0; }
+#step2 .opt b { display: block; font: 800 18px/1.15 var(--font-display); }
+#step2 .opt small { display: block; margin-top: 3px; font: 500 14px/1.35 var(--font-body); color: var(--ink-soft); }
+#step2 .opt.disarankan { background: #fff; border: 0; box-shadow: 0 0 0 3px var(--yellow); }
+#step2 .opt.disarankan::after { content: 'Disarankan'; position: absolute; top: -11px; right: 16px; margin: 0; padding: 3px 12px; border: 0; border-radius: 99px; background: var(--yellow); color: var(--ink); font: 800 12px var(--font-display); letter-spacing: .3px; text-transform: none; }
+
+/* ---- Pilih karakter: filter cowok/cewek + tombol versi lawan ---- */
+.kchips { display: flex; gap: 8px; padding: 14px 16px 0; }
+.kchips button { flex: 1 1 0; min-height: 42px; border: 0; border-radius: 99px; background: #eadfda; color: var(--ink); font: 800 16px var(--font-display); cursor: pointer; transition: transform .15s cubic-bezier(.3,1.8,.5,1), background .15s; }
+.kchips button:active { transform: scale(.94); }
+.kchips button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.kswap { position: absolute; right: 14px; bottom: 12px; border: 0; background: #fff; padding: 6px 12px; font: 800 14px var(--font-display); color: var(--ink); cursor: pointer; border-radius: 12px; }
+.kswap:active { transform: scale(.95); }
+#page-hr-payroll .hr-payroll-nama, .hr-py-sub { overflow-wrap: anywhere; }
+#page-hr-payroll .hr-payroll-total { font-size: 17px; }
+@media (max-width: 340px) { #page-hr-payroll .hr-py-sub { display: none; } }
