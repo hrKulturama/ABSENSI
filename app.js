@@ -129,7 +129,69 @@ function goPage(page) {
   if (page === 'absen') initAbsenPage();
   if (page === 'leaderboard') renderLeaderboard();
   if (page === 'profil') renderProfil();
+  if (page === 'tim') renderTim();
   window.scrollTo(0, 0);
+}
+
+// ===== ABSEN TIM HARI INI (semua karyawan boleh lihat jam absen rekan, HARI INI saja) =====
+// Server cuma ngirim nama + jenis absen + jam (tanpa lokasi, foto, QR, keterangan; "Sakit" disamarkan
+// jadi "Tidak masuk"). Data dikelompokkan per orang di server.
+let timCache = null, timCacheTime = 0;
+const TIM_TTL_MS = 60 * 1000;
+
+function timStatus(absen) {
+  const by = j => absen.find(r => r.jenisAbsen === j);
+  const masuk = by('Absen Masuk'), dinas = by('Dinas Lapangan dari Rumah');
+  const pulang = by('Absen Pulang') || by('Pulang dari Luar');
+  const sep = pisahIjinCatatan(absen.slice().sort((x, y) => (x.jam - y.jam) || (x.menit - y.menit)));
+  let teks, cls, urut;
+  if (masuk) { teks = 'Masuk ' + fmtJamRow(masuk); cls = 'ok'; urut = masuk.jam * 60 + masuk.menit; }
+  else if (dinas) { teks = 'Dinas lapangan ' + fmtJamRow(dinas); cls = 'info'; urut = dinas.jam * 60 + dinas.menit; }
+  else if (by('Tidak masuk') || by('Sakit')) { teks = 'Tidak masuk'; cls = 'warn'; urut = 2000; }
+  else if (absen.some(r => JENIS_IJIN.includes(r.jenisAbsen))) { teks = 'Ijin'; cls = 'info'; urut = 1500; }
+  else { teks = 'Belum absen'; cls = 'kosong'; urut = 3000; }
+  return { teks, cls, urut, pulang: pulang ? fmtJamRow(pulang) : '', catatan: sep.catatan.map(c => c.teks) };
+}
+
+function renderTimList(data) {
+  const saya = (localStorage.getItem('absensi_nama') || '').trim().toLowerCase();
+  const rows = data.map(k => ({ nama: k.nama, st: timStatus(k.absen || []) }))
+    .sort((a, b) => (a.st.urut - b.st.urut) || a.nama.localeCompare(b.nama));
+  const sudah = rows.filter(r => r.st.cls === 'ok' || r.st.cls === 'info').length;
+  const belum = rows.filter(r => r.st.cls === 'kosong').length;
+  document.getElementById('timRingkas').textContent = rows.length
+    ? (sudah + ' sudah absen · ' + belum + ' belum absen') : '';
+  document.getElementById('timList').innerHTML = rows.length ? rows.map(r => `<div class="tim-item${r.nama.trim().toLowerCase() === saya ? ' saya' : ''}">
+      <div class="tim-info">
+        <div class="tim-nama">${escapeHtml(r.nama)}${r.nama.trim().toLowerCase() === saya ? ' <span class="tim-kamu">kamu</span>' : ''}</div>
+        ${r.st.catatan.map(t => '<div class="riwayat-note">📝 ' + escapeHtml(t) + '</div>').join('')}
+      </div>
+      <div class="tim-status ${r.st.cls}">${escapeHtml(r.st.teks)}${r.st.pulang ? '<div class="tim-pulang">Pulang ' + r.st.pulang + '</div>' : ''}</div>
+    </div>`).join('') : '<div class="riwayat-empty">Belum ada data.</div>';
+}
+
+async function renderTim(paksa) {
+  const loading = document.getElementById('timLoading'), errBox = document.getElementById('timError');
+  const hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][new Date().getDay()];
+  const now = new Date();
+  document.getElementById('timTanggal').textContent = hari + ', ' + now.getDate() + ' ' + HR_BULAN_NAMES[now.getMonth()] + ' ' + now.getFullYear();
+  if (!paksa && timCache && Date.now() - timCacheTime < TIM_TTL_MS) { errBox.innerHTML = ''; renderTimList(timCache); return; }
+  loading.style.display = 'block'; errBox.innerHTML = '';
+  try {
+    const res = await fetch(VERCEL_BACKEND_URL + '/getAbsenTimHariIni?token=' + encodeURIComponent(getToken()), { redirect: 'follow' });
+    const data = await res.json();
+    loading.style.display = 'none';
+    if (data.result !== 'success') {
+      if (data.code === 'UNAUTHORIZED') { sesiHabis(); return; }
+      errBox.innerHTML = '<div class="status-box status-fail">⚠️ ' + escapeHtml(data.message || 'Gagal memuat data tim.') + '</div>';
+      return;
+    }
+    timCache = data.data || []; timCacheTime = Date.now();
+    renderTimList(timCache);
+  } catch (e) {
+    loading.style.display = 'none';
+    errBox.innerHTML = '<div class="status-box status-fail">⚠️ Gagal koneksi ke server.</div>';
+  }
 }
 
 // ===== SLIP GAJI SAYA (buat semua karyawan, bukan cuma HR) =====
@@ -790,10 +852,12 @@ async function renderHomeCalendar() {
   document.getElementById('homeLoadingBox').style.display = 'none';
 
   const absenDates = new Set(), lambatDates = new Set();
+  const hariIjinRumah = new Set(absensi.filter(r => r.jenisAbsen === 'Ijin dari Rumah').map(r => r.tanggal));
   absensi.forEach(row => {
     const tgl = row.tanggal, jenis = row.jenisAbsen, jam = row.jam, menit = row.menit;
     absenDates.add(tgl);
-    if (jenis === 'Absen Masuk' && isLambat(jam, menit)) lambatDates.add(tgl);
+    // masuk telat setelah "Ijin dari Rumah" tidak ditandai terlambat (sama dengan statistik profil & HR)
+    if (jenis === 'Absen Masuk' && isLambat(jam, menit) && !hariIjinRumah.has(tgl)) lambatDates.add(tgl);
   });
 
   const today = now.getDate(), year = now.getFullYear(), month = now.getMonth();
@@ -1105,14 +1169,46 @@ function resetAbsen() {
   document.getElementById('locationResultBox').innerHTML = '';
   initAbsenPage();
 }
-function resetDevice() {
-  if (!confirm('Reset HP ini? Kamu harus daftar ulang setelah ini.')) return;
-  localStorage.removeItem('absensi_nama'); localStorage.removeItem('absensi_pin'); localStorage.removeItem('absensi_foto');
-  localStorage.removeItem('absensi_token'); localStorage.removeItem('absensi_role');
-  sessionStorage.removeItem('app_gate_unlocked');
-  nama = ''; absensiCache = null; leaderboardCache = null;
-  goPage('absen');
-  cekAppGate();
+let resetDeviceJalan = false;
+// "Ganti akun / Reset HP": PIN di server ikut dihapus (lewat token karyawan sendiri), jadi
+// orangnya bisa daftar ulang dengan PIN baru di HP baru tanpa nunggu HR. Kalau server gak
+// kejangkau, kita tanya dulu: reset lokal aja atau batal (jangan diam-diam ninggalin PIN lama).
+async function resetDevice() {
+  if (resetDeviceJalan) return;
+  if (!confirm('Ganti akun / reset HP ini?\n\nPIN kamu juga ikut dihapus, jadi nanti kamu daftar ulang dengan PIN baru.')) return;
+  resetDeviceJalan = true;
+  let pinDihapus = false, pesanSkip = '';
+  try {
+    const token = getToken();
+    if (!token) {
+      pesanSkip = 'Sesi login kamu sudah habis, jadi PIN lama belum bisa dihapus dari server.';
+    } else {
+      try {
+        const res = await fetch(VERCEL_BACKEND_URL + '/resetPinSendiri', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ token })
+        });
+        const data = await res.json();
+        if (data.result === 'success') pinDihapus = true;
+        else pesanSkip = data.code === 'UNAUTHORIZED'
+          ? 'Sesi login kamu sudah habis, jadi PIN lama belum bisa dihapus dari server.'
+          : (data.message || 'PIN lama belum bisa dihapus dari server.');
+      } catch (e) {
+        if (!confirm('Gagal menghubungi server, PIN lama belum terhapus.\n\nTetap reset HP ini saja? (Kalau nanti gak bisa daftar ulang, minta HR reset PIN kamu.)')) return;
+        pesanSkip = '';
+      }
+    }
+    localStorage.removeItem('absensi_nama'); localStorage.removeItem('absensi_pin'); localStorage.removeItem('absensi_foto');
+    localStorage.removeItem('absensi_token'); localStorage.removeItem('absensi_role');
+    sessionStorage.removeItem('app_gate_unlocked');
+    nama = ''; absensiCache = null; leaderboardCache = null;
+    goPage('absen');
+    cekAppGate();
+    if (pesanSkip) alert(pesanSkip + '\n\nKalau nanti gak bisa daftar ulang, minta HR reset PIN kamu.');
+  } finally {
+    resetDeviceJalan = false;
+  }
 }
 
 // ===== PROFIL (+ RIWAYAT ABSENSI) =====
@@ -1140,22 +1236,11 @@ async function renderProfil() {
   document.getElementById('profilLoadingBox').style.display = 'none';
 
   // Hitung rekap
-  const hadirDates = new Set(), sakitDates = new Set(), ijinDates = new Set(), lambatDates = new Set();
-
-  absensi.forEach(row => {
-    const tgl = row.tanggal, jenis = row.jenisAbsen, jam = row.jam, menit = row.menit;
-    if (jenis === 'Absen Masuk' || jenis === 'Dinas Lapangan dari Rumah') {
-      hadirDates.add(tgl);
-      if (jenis === 'Absen Masuk' && isLambat(jam, menit)) lambatDates.add(tgl);
-    }
-    else if (jenis === 'Sakit') sakitDates.add(tgl);
-    else if (jenis === 'Ijin dari Rumah' || jenis === 'Ijin dari Kantor') ijinDates.add(tgl);
-  });
-
-  document.getElementById('statHadir').textContent = hadirDates.size;
-  document.getElementById('statSakit').textContent = sakitDates.size;
-  document.getElementById('statIjin').textContent = ijinDates.size;
-  document.getElementById('statLambat').textContent = lambatDates.size;
+  const st = hitungStatAbsen(absensi);
+  document.getElementById('statHadir').textContent = st.hadir;
+  document.getElementById('statSakit').textContent = st.sakit;
+  document.getElementById('statIjin').textContent = st.ijin;
+  document.getElementById('statLambat').textContent = st.lambat;
 
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
 
@@ -1198,10 +1283,12 @@ function renderRiwayat(absensi) {
     });
     const dayName = dayNames[new Date(now.getFullYear(), now.getMonth(), tgl).getDay()];
 
-    const itemsHtml = items.map(row => {
+    const sep = pisahIjinCatatan(items);
+    const adaIjinRumah = items.some(r => r.jenisAbsen === 'Ijin dari Rumah');
+    const itemsHtml = sep.items.map(row => {
       const icon = JENIS_ICON[row.jenisAbsen] || '📌';
       const jam = String(row.jam).padStart(2, '0') + ':' + String(row.menit).padStart(2, '0');
-      const lambatTag = (row.jenisAbsen === 'Absen Masuk' && isLambat(row.jam, row.menit))
+      const lambatTag = (row.jenisAbsen === 'Absen Masuk' && isLambat(row.jam, row.menit) && !adaIjinRumah)
         ? '<span class="riwayat-lambat">Terlambat</span>' : '';
       const ketHtml = row.keterangan
         ? '<div class="riwayat-ket">' + escapeHtml(row.keterangan) + '</div>' : '';
@@ -1215,8 +1302,9 @@ function renderRiwayat(absensi) {
       </div>`;
     }).join('');
 
-    const jamPertama = String(items[0].jam).padStart(2, '0') + ':' + String(items[0].menit).padStart(2, '0');
-    const ringkasan = items.length > 1 ? `${items.length} log · mulai ${jamPertama}` : jamPertama;
+    const catatanHtml = sep.catatan.map(c => '<div class="riwayat-note">📝 ' + escapeHtml(c.teks) + '</div>').join('');
+    const jamPertama = fmtJamRow(sep.items[0]);
+    const ringkasan = (sep.items.length > 1 ? `${sep.items.length} log · mulai ${jamPertama}` : jamPertama) + (sep.catatan.length ? ' · 📝' : '');
     const expandedCls = idx === 0 ? ' expanded' : ''; // hari terbaru langsung terbuka
 
     return `<div class="riwayat-day-card${expandedCls}">
@@ -1226,6 +1314,7 @@ function renderRiwayat(absensi) {
       </div>
       <div class="riwayat-day-body">
         ${itemsHtml}
+        ${catatanHtml}
       </div>
     </div>`;
   }).join('');
@@ -1484,6 +1573,58 @@ function scoreDurasiKerja(jamMulai, menitMulai, jamAkhir, menitAkhir) {
   const durasiMenit = Math.max(0, akhir - mulai);
   const target = 9 * 60; // 540 menit = basis 100 poin
   return Math.round((durasiMenit / target) * 100);
+}
+
+// ----- Ijin dari Rumah/Kantor = CATATAN di hari itu, bukan absen terpisah -----
+// Kalau di hari yang sama ada Absen Masuk (atau Dinas/Sakit), baris ijin cuma ditampilkan sebagai
+// catatan ("Ijin dari rumah sejak 07:10 sampai masuk 08:30"). Kalau cuma ada ijin (seharian), baris
+// ijin tetap tampil sebagai item biasa. Rumus skor TIDAK diubah, ini murni soal tampilan & hitungan hari.
+const JENIS_IJIN = ['Ijin dari Rumah', 'Ijin dari Kantor'];
+
+function fmtJamRow(r) { return String(r.jam).padStart(2, '0') + ':' + String(r.menit).padStart(2, '0'); }
+
+function teksCatatanIjin(r, masuk) {
+  const jam = fmtJamRow(r);
+  let t;
+  if (r.jenisAbsen === 'Ijin dari Rumah') {
+    if (masuk && (r.jam * 60 + r.menit) < (masuk.jam * 60 + masuk.menit)) t = 'Ijin dari rumah sejak ' + jam + ' sampai masuk ' + fmtJamRow(masuk);
+    else t = 'Ijin dari rumah (dicatat ' + jam + ')';
+  } else {
+    t = 'Ijin dari kantor jam ' + jam;
+  }
+  return r.keterangan ? t + ' — ' + r.keterangan : t;
+}
+
+// dayRows: baris absen SATU hari, sudah urut jam. Balikin { items, catatan:[{row, teks}] }
+function pisahIjinCatatan(dayRows) {
+  const adaUtama = dayRows.some(r => r.jenisAbsen === 'Absen Masuk' || r.jenisAbsen === 'Dinas Lapangan dari Rumah' || r.jenisAbsen === 'Sakit');
+  if (!adaUtama) return { items: dayRows, catatan: [] };
+  const masuk = dayRows.find(r => r.jenisAbsen === 'Absen Masuk');
+  const items = [], catatan = [];
+  dayRows.forEach(r => {
+    if (JENIS_IJIN.includes(r.jenisAbsen)) catatan.push({ row: r, teks: teksCatatanIjin(r, masuk) });
+    else items.push(r);
+  });
+  return { items, catatan };
+}
+
+// Rekap hari: Hadir/Sakit/Ijin/Terlambat. Hari yang ada Absen Masuk dihitung HADIR saja (ijin ikut jadi
+// catatan, tidak dihitung dobel). IJIN = hari yang cuma ada ijin. Masuk telat setelah "Ijin dari Rumah"
+// tidak dihitung terlambat (sama seperti status HR & laporan WA).
+function hitungStatAbsen(rows) {
+  const hadir = new Set(), sakit = new Set(), ijinAda = new Set(), ijinRumah = new Set(), lambat = new Set(), ijin = new Set();
+  rows.forEach(r => {
+    const t = r.tanggal, j = r.jenisAbsen;
+    if (j === 'Absen Masuk' || j === 'Dinas Lapangan dari Rumah') hadir.add(t);
+    else if (j === 'Sakit') sakit.add(t);
+    if (JENIS_IJIN.includes(j)) ijinAda.add(t);
+    if (j === 'Ijin dari Rumah') ijinRumah.add(t);
+  });
+  rows.forEach(r => {
+    if (r.jenisAbsen === 'Absen Masuk' && isLambat(r.jam, r.menit) && !ijinRumah.has(r.tanggal)) lambat.add(r.tanggal);
+  });
+  ijinAda.forEach(t => { if (!hadir.has(t) && !sakit.has(t)) ijin.add(t); });
+  return { hadir: hadir.size, sakit: sakit.size, ijin: ijin.size, lambat: lambat.size };
 }
 
 // Hitung skor satu hari berdasarkan kumpulan baris absen di hari itu
@@ -2111,16 +2252,7 @@ async function hrLoadRekap() {
 }
 
 function hrHitungStat(absensi) {
-  const hadirDates = new Set(), sakitDates = new Set(), ijinDates = new Set(), lambatDates = new Set();
-  absensi.forEach(row => {
-    const tgl = row.tanggal, jenis = row.jenisAbsen, jam = row.jam, menit = row.menit;
-    if (jenis === 'Absen Masuk' || jenis === 'Dinas Lapangan dari Rumah') {
-      hadirDates.add(tgl);
-      if (jenis === 'Absen Masuk' && isLambat(jam, menit)) lambatDates.add(tgl);
-    } else if (jenis === 'Sakit') sakitDates.add(tgl);
-    else if (jenis === 'Ijin dari Rumah' || jenis === 'Ijin dari Kantor') ijinDates.add(tgl);
-  });
-  return { hadir: hadirDates.size, sakit: sakitDates.size, ijin: ijinDates.size, lambat: lambatDates.size };
+  return hitungStatAbsen(absensi);
 }
 
 function hrRenderEmpList() {
@@ -2370,6 +2502,51 @@ async function hrLoadKaryawanList() {
   }
 }
 
+const HR_ROLES = ['produksi', 'kreatif', 'manager', 'markom', 'hr', 'admin'];
+
+function hrRoleSelectHtml(k) {
+  const roles = HR_ROLES.includes(k.role) || !k.role ? HR_ROLES : [k.role, ...HR_ROLES]; // role di luar daftar tetap tampil
+  const opts = (k.role ? '' : '<option value="" selected>—</option>') + roles.map(r =>
+    '<option value="' + escapeHtml(r) + '"' + (r === k.role ? ' selected' : '') + '>' + escapeHtml(r) + '</option>').join('');
+  const namaAttr = escapeHtml(k.nama).replace(/"/g, '&quot;');
+  return '<select class="hr-kr-role-select" aria-label="Role ' + namaAttr + '" data-nama="' + namaAttr + '" onchange="hrUbahRole(this.dataset.nama, this)">' + opts + '</select>';
+}
+
+// Ubah role = tulis ulang kolom B di sheet KARYAWAN (server). Role baru kebaca di HP orangnya
+// setelah dia login ulang (role ikut di token). Server nolak kalau bikin HR/admin habis.
+async function hrUbahRole(nama, selEl) {
+  const item = hrKaryawanCache.find(k => k.nama === nama);
+  const lama = (item && item.role) || '';
+  const baru = selEl.value;
+  if (!baru || baru === lama) { selEl.value = lama; return; }
+  if (!confirm('Ubah role "' + nama + '"\ndari "' + (lama || '—') + '" jadi "' + baru + '"?\n\nBerlaku setelah orangnya login ulang.')) { selEl.value = lama; return; }
+
+  const errBox = document.getElementById('hrKrErrorBox');
+  errBox.innerHTML = '';
+  selEl.disabled = true;
+  try {
+    const res = await fetch(VERCEL_BACKEND_URL + '/hr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'ubahRole', token: tokenHR(), nama, role: baru })
+    });
+    const data = await res.json();
+    if (data.result !== 'success') {
+      selEl.value = lama; selEl.disabled = false;
+      if (data.code === 'UNAUTHORIZED' || data.message === 'Unauthorized') hrHandleUnauthorized(errBox);
+      else errBox.innerHTML = '<div class="status-box status-fail">⚠️ ' + escapeHtml(data.message || 'Gagal mengubah role.') + '</div>';
+      return;
+    }
+    if (item) item.role = baru;
+    leaderboardCache = null; leaderboardCacheTime = 0; hrRekapCache = []; hrTodayCache = [];
+    hrRenderKaryawanList();
+    errBox.innerHTML = '<div class="status-box status-ok">✅ ' + escapeHtml(data.message || ('Role ' + nama + ' jadi ' + baru + '.')) + '</div>';
+  } catch (e) {
+    selEl.value = lama; selEl.disabled = false;
+    errBox.innerHTML = '<div class="status-box status-fail">⚠️ Gagal koneksi ke server.</div>';
+  }
+}
+
 function hrRenderKaryawanList() {
   const container = document.getElementById('hrKrList');
   const q = (document.getElementById('hrKrSearch').value || '').trim().toLowerCase();
@@ -2390,7 +2567,7 @@ function hrRenderKaryawanList() {
       <div class="hr-kr-info">
         <div class="hr-kr-nama">${namaSafe}</div>
         <div class="hr-kr-meta">
-          <span class="hr-kr-role">${escapeHtml(k.role || '—')}</span>
+          ${hrRoleSelectHtml(k)}
           ${badgePin}
         </div>
       </div>
@@ -2637,10 +2814,12 @@ function hrRenderDetailRiwayat(absensi, month, year) {
     const kelasPoin = skorHari >= 100 ? 'poin-bagus' : skorHari >= 50 ? 'poin-sedang' : 'poin-kurang';
     const poinBadge = `<span class="riwayat-poin-badge ${kelasPoin}">${skorHari} poin</span>`;
 
-    const itemsHtml = items.map(row => {
+    const sep = pisahIjinCatatan(items);
+    const adaIjinRumah = items.some(r => r.jenisAbsen === 'Ijin dari Rumah');
+    const itemsHtml = sep.items.map(row => {
       const icon = JENIS_ICON[row.jenisAbsen] || '📌';
       const jam = String(row.jam).padStart(2, '0') + ':' + String(row.menit).padStart(2, '0');
-      const lambatTag = (row.jenisAbsen === 'Absen Masuk' && isLambat(row.jam, row.menit))
+      const lambatTag = (row.jenisAbsen === 'Absen Masuk' && isLambat(row.jam, row.menit) && !adaIjinRumah)
         ? '<span class="riwayat-lambat">Terlambat</span>' : '';
       const ketHtml = row.keterangan ? '<div class="riwayat-ket">' + escapeHtml(row.keterangan) + '</div>' : '';
 
@@ -2661,9 +2840,20 @@ function hrRenderDetailRiwayat(absensi, month, year) {
       </div>`;
     }).join('');
 
+    // Ijin = catatan; tetap bisa diketuk kalau ijin itu punya foto/lokasi
+    const catatanHtml = sep.catatan.map(cat => {
+      hrDetailRowsFlat.push(cat.row);
+      const ci = hrDetailRowsFlat.length - 1;
+      const bisaDibuka = cat.row.fotoSelfie || cat.row.latitude || cat.row.statusQr || cat.row.screenshotBukti;
+      return bisaDibuka
+        ? `<div class="riwayat-note clickable" onclick="hrOpenAbsenDetail(${ci})">📝 ${escapeHtml(cat.teks)} ›</div>`
+        : `<div class="riwayat-note">📝 ${escapeHtml(cat.teks)}</div>`;
+    }).join('');
+
     return `<div class="riwayat-day-card">
       <div class="riwayat-day-title" style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-family:var(--font-display); font-weight:800; font-size:13px; color:var(--ink); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:8px">${dayName}, Tgl ${tgl} ${dinasBadge}${poinBadge}</div>
       ${itemsHtml}
+      ${catatanHtml}
     </div>`;
   }).join('');
 }

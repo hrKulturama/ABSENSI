@@ -25,6 +25,9 @@ Dokumen ini isinya status backend TIAP endpoint yang dipanggil app ini (`app.js`
 | `resetPin` | Vercel (`/api/hr`, POST) | Ada, kode lengkap secara struktur (pola sama persis dengan `simpanPinHash` yang sudah tervalidasi di `daftar`) — Dikonfirmasi berjalan oleh pemilik (dicoba langsung dari app, 2026-12-29) — bukan dites lewat curl oleh Claude | 2026-12-29 (konfirmasi pemilik) |
 | `tambahKaryawan` | Vercel (`/api/hr`, POST) — **endpoint baru**, tidak pernah ada di Apps Script | Lengkap & terverifikasi live (deployment `dpl_DvvXY9K7nnGFdoF3StkJkbenLYYU`) pakai baris fiktif: tanpa token / token palsu → UNAUTHORIZED; tambah berhasil (nama dirapikan + dikapitalkan, PIN kosong, langsung bisa `daftar` lewat Apps Script); duplikat, role tidak valid, karakter aneh, nama kosong → ditolak; nama dengan riwayat lama → `RIWAYAT_ADA` tanpa menulis apa pun. Jalur `konfirmasiRiwayat: true` memakai fungsi tulis yang sama dengan tambah biasa — tidak dites live karena berarti menambahkan ulang karyawan asli | 2026-11-02 |
 | `hapusKaryawan` | Vercel (`/api/hr`, POST) — **endpoint baru**, tidak pernah ada di Apps Script | Lengkap & terverifikasi live (deployment `dpl_D42qSPkMx22DT7DRsopkrd1b2iXm`) pakai baris fiktif `TES HAPUS KARYAWAN`: tanpa token / token palsu / token milik orang yang sudah dihapus → UNAUTHORIZED; nama tidak ada → error jelas; hapus diri sendiri → ditolak; hapus berhasil (nama dicocokkan trim + case-insensitive). Tolak-hapus-hr-terakhir & pengaman baris-bergeser dites lewat dry-run lokal pakai data sheet asli (fungsi hapus di-stub) — sengaja TIDAK dites live karena harus menyasar HR asli. Lihat catatan di bawah | 2026-11-02 |
+| `resetPinSendiri` | Vercel (`/api/resetPinSendiri`, POST) — **endpoint baru** | **Live di production sejak 2026-12-29.** Terverifikasi: tanpa token / token palsu → UNAUTHORIZED, 3 file kunci tetap 404. **Jalur sukses (PIN benar-benar terhapus di sheet) BELUM dites ke spreadsheet asli** — tes lewat app pakai baris fiktif. | 2026-12-29 (hanya jalur ditolak) |
+| `ubahRole` | Vercel (`/api/hr`, POST) — **action baru** | **Live di production sejak 2026-12-29**, dengan penjaga: role harus valid, tolak kalau hr/admin jadi nol, tolak ubah role akun sendiri (token HR-key dikecualikan). 17/17 tes lokal (tanpa spreadsheet) lulus. **Jalur sukses (tulis kolom B di sheet asli) BELUM dites.** | 2026-12-29 (hanya jalur ditolak) |
+| `getAbsenTimHariIni` | Vercel (`/api/getAbsenTimHariIni`, GET) — **endpoint baru** | **Live di production sejak 2026-12-29.** Terverifikasi: tanpa token / token palsu → UNAUTHORIZED. **Isi data (tanpa field sensitif, Sakit → Tidak masuk, admin tidak ikut) BELUM dites ke spreadsheet asli.** Cache 45 detik per instance server. | 2026-12-29 (hanya jalur ditolak) |
 | `getSlipGajiPdf` | Vercel | Lengkap & terverifikasi — auth konsisten dengan Apps Script; render PDF sudah dites match dengan `getPayroll` saat Tahap 4 | 2026-09-22 |
 | `daftar` | Apps Script (`SCRIPT_URL`) | Lengkap — tidak pernah masuk scope migrasi | — |
 | `login` | Apps Script (`SCRIPT_URL`) | Lengkap — tidak pernah masuk scope migrasi | — |
@@ -48,6 +51,28 @@ Endpoint publik `getKaryawan` gak butuh token. Semua endpoint lain butuh token v
 - Sisa resiko: jeda milidetik antara baca ulang dan `deleteDimension` tidak dikunci (Sheets API tidak punya lock yang dipakai bareng `LockService` Apps Script). Dianggap dapat diterima — kemungkinannya sangat kecil dan kalaupun kejadian, yang bergeser cuma posisi baris.
 - Token karyawan non-HR yang dihapus tidak langsung mati sampai kedaluwarsa (login baru sudah ditolak Apps Script: "Nama tidak terdaftar"). Untuk role hr/admin aksesnya langsung hilang karena role dibaca ulang dari sheet.
 - Backend Vercel (`../Absensi-Vercel`) BUKAN repo git — perubahan backend hanya tercatat lewat deployment Vercel, bukan commit.
+
+## Kontrak endpoint baru (2026-12-29) — sudah live di backend
+
+Semua respons memakai bentuk yang sama dengan endpoint lain: `{ result: 'success' | 'error', message?, code? }`, dan token tidak valid/kedaluwarsa → `code: 'UNAUTHORIZED'`.
+
+**`POST /api/resetPinSendiri`** — body JSON (`Content-Type: text/plain`) `{ token }`
+- Token karyawan biasa (nama diambil dari token, TIDAK dari body). Menghapus hash PIN di sheet `KARYAWAN` kolom C untuk nama itu, lewat kode yang sama dengan `resetPin` (HR). Token HR-key yang tidak mewakili karyawan → error.
+- Dipanggil oleh "Ganti akun / Reset HP" sebelum data lokal dihapus. Setelah PIN kosong, nama itu bisa didaftarkan ulang lewat `daftar` (sama seperti setelah reset oleh HR).
+
+**`POST /api/hr`** action `ubahRole` — `{ action, token (HR), nama, role }`
+- `role` harus salah satu dari: `produksi, kreatif, manager, markom, hr, admin` (validator yang sama dengan `tambahKaryawan`). Menulis sheet `KARYAWAN` kolom B.
+- Ditolak kalau perubahan itu membuat jumlah `hr`/`admin` jadi nol (aturan sama dengan `hapusKaryawan`). Cache daftar karyawan / leaderboard dibuang. Role baru terbaca di HP orangnya setelah login ulang (role ikut di token). Tambahan: menolak mengubah role akun sendiri (nama target = nama di token; token HR-key dikecualikan), pesan "Tidak bisa mengubah role akunmu sendiri."
+
+**`GET /api/getAbsenTimHariIni?token=`** — token karyawan mana pun
+- Balikan `{ result, tanggal: 'YYYY-MM-DD' (WIB), data: [{ nama, absen: [{ jenisAbsen, jam, menit }] }] }` — HARI INI saja, satu entri per karyawan aktif (role `admin` tidak ikut), `absen` kosong kalau belum absen.
+- Privasi: HANYA `jenisAbsen`, `jam`, `menit`. Tanpa keterangan, lat/lng, foto, QR, screenshot. `Sakit` dikirim sebagai `Tidak masuk`.
+
+Catatan implementasi: token hanya berisi nama + waktu kedaluwarsa (tanpa versi/hash PIN), jadi `resetPin` maupun `resetPinSendiri` TIDAK membuat token lama mati di server — token tetap valid sampai kedaluwarsa (12 jam). Dari sisi pengguna tetap terasa ter-logout karena frontend menghapus token di HP. Pesan UNAUTHORIZED beda antar endpoint, tapi `code` sama.
+
+## Ijin dari Rumah / Kantor = catatan (2026-12-29, hanya frontend)
+
+Di tampilan (riwayat Profil, rekap HR, daftar tim) baris `Ijin dari Rumah` / `Ijin dari Kantor` pada hari yang ada Absen Masuk/Dinas/Sakit ditampilkan sebagai CATATAN, bukan item absen sendiri. Statistik: hari yang ada Absen Masuk dihitung HADIR saja; IJIN = hari yang cuma ada ijin; masuk telat setelah `Ijin dari Rumah` tidak dihitung terlambat (sama dengan status HR & laporan WA). **Rumus skor TIDAK diubah** (frontend `app.js` dan backend tetap identik); data di sheet `DATABASE` juga tidak berubah — absen ijin tetap tercatat sebagai baris sendiri.
 
 Catatan (2026-12-29): halaman **Report Kreatif** (`kreatif.html`), **Report Produksi** (`produksi.html`), dan tab **Dashboard / Kontrol Upload** (`dashboard.js`, `kontrol.html`, `apps-script/kontrol-upload.gs`, page `#page-dashboard`) sudah DIHAPUS dari repo ini atas permintaan pemilik — tidak dipakai lagi. Project Apps Script yang dulu dipanggil halaman-halaman itu (Kreatif/Produksi Report Backend dan Kontrol Upload) TIDAK ikut terhapus; masih hidup di akun Google pemiliknya sampai dimatikan manual di sana. Bagian Dashboard akan dirombak.
 

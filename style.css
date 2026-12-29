@@ -336,7 +336,7 @@
   #screenshotPreview { width: 100%; border-radius: var(--radius-sm); margin-top: 8px; display: none; }
 
   /* ===== PROFIL ===== */
-  #page-profil { padding: 32px 16px 18px; }
+  #page-profil, #page-tim { padding: 32px 16px 18px; }
   #page-slip-gaji { padding: 32px 16px 18px; }
   /* Garis putus-putus di sini SENGAJA — ala sobekan label yang nempel di
      kotak sepatu, misahin identitas (foto+nama) dari isi konten di bawahnya.
@@ -746,4 +746,34 @@
   .foto-crop-zoom input[type=range] { flex: 1; accent-color: var(--mint-deep); min-height: 32px; }
   .foto-crop-actions { display: flex; gap: 8px; margin-top: 12px; }
   .foto-crop-actions .btn { flex: 1; margin-top: 0; padding: 13px 8px; }
+
+  /* ===== Catatan ijin di riwayat / rekap ===== */
+  .riwayat-note {
+    font-size: 12.5px; color: #5B4A9C; background: #EFEAFB; border-radius: 10px;
+    padding: 7px 10px; margin-top: 8px; font-weight: 600; line-height: 1.35;
+  }
+  .riwayat-note.clickable { cursor: pointer; }
+  .riwayat-note.clickable:active { opacity: 0.7; }
+
+  /* ===== Ubah role (Kelola Karyawan) ===== */
+  .hr-kr-role-select {
+    background: var(--surface-2); color: var(--ink-soft); border: 1px solid var(--border);
+    padding: 3px 6px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.3px;
+    text-transform: uppercase; font-family: var(--font-body); width: auto; min-height: 28px; margin: 0;
+  }
+  .hr-kr-role-select:disabled { opacity: 0.5; }
+
+  /* ===== Absen Tim Hari Ini ===== */
+  .tim-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--border); }
+  .tim-item:last-child { border-bottom: none; }
+  .tim-item.saya { background: var(--mint-ink); border-radius: var(--radius-sm); padding-left: 10px; padding-right: 10px; }
+  .tim-info { flex: 1; min-width: 0; }
+  .tim-nama { font-size: 14.5px; font-weight: 700; color: var(--ink); }
+  .tim-kamu { font-size: 10px; font-weight: 800; background: var(--mint); color: var(--mint-text); padding: 1px 7px; border-radius: 999px; margin-left: 4px; text-transform: uppercase; vertical-align: middle; }
+  .tim-status { font-size: 13px; font-weight: 800; text-align: right; white-space: nowrap; }
+  .tim-status.ok { color: var(--mint-text); }
+  .tim-status.info { color: #5B4A9C; }
+  .tim-status.warn { color: #B0524A; }
+  .tim-status.kosong { color: var(--ink-faint); font-weight: 700; }
+  .tim-pulang { font-size: 11.5px; font-weight: 700; color: var(--ink-soft); margin-top: 2px; }
 

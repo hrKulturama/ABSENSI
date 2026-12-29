@@ -19,7 +19,7 @@
      didownload & di-parse browser SEMUA orang di SETIAP buka app, walau
      sesi itu gak pernah nyentuh salah satu fiturnya. Sekarang dimuat on-demand
      lewat loadScriptOnce() di app.js, pas beneran dibutuhin doang. -->
-<link rel="stylesheet" href="style.css?v=52">
+<link rel="stylesheet" href="style.css?v=53">
 </head>
 <body>
 
@@ -140,6 +140,12 @@
         <div class="rank-num" id="homeRankNum">—</div>
         <div class="rank-label">Peringkat</div>
       </div>
+    </div>
+
+    <div class="action-card mint" onclick="goPage('tim')">
+      <div class="action-card-title">Absen Tim Hari Ini</div>
+      <div class="action-card-sub">Lihat jam absen rekan kerja hari ini</div>
+      <div class="action-card-emoji">👥</div>
     </div>
 
     <div class="today-absen-card" id="countdownAbsenCard" style="display:none">
@@ -296,6 +302,22 @@
     <div class="card" id="lbRestCard" style="margin-bottom:14px">
       <div id="lbRestList"></div>
     </div>
+  </div>
+</div>
+
+<!-- ===== ABSEN TIM HARI INI (logika: renderTim() di app.js) ===== -->
+<div class="page" id="page-tim">
+  <div style="padding:0">
+    <div class="hr-top-bar">
+      <div class="hr-back-btn" onclick="goPage('home')" role="button" aria-label="Kembali">←</div>
+      <h1>👥 Absen Tim Hari Ini</h1>
+    </div>
+    <div class="info-text" id="timTanggal" style="margin-top:-6px; text-align:left"></div>
+    <div class="info-text" id="timRingkas" style="text-align:left; font-weight:700"></div>
+    <div id="timLoading" class="loading-text" style="display:none"><span class="spinner-inline"></span>Memuat data...</div>
+    <div id="timError"></div>
+    <div class="card" style="margin-bottom:14px"><div id="timList"></div></div>
+    <button class="btn btn-secondary" onclick="renderTim(true)">🔄 Muat ulang</button>
   </div>
 </div>
 
@@ -671,6 +693,6 @@
 
 </div><!-- /.app-shell -->
 
-<script src="app.js?v=52"></script>
+<script src="app.js?v=53"></script>
 </body>
 </html>
