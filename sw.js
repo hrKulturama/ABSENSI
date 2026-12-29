@@ -1,15 +1,15 @@
 // Service worker untuk Absensi Karyawan PWA
 // Naikkan versi ini (v1 -> v2 -> ...) tiap kali update index.html biar cache lama dibuang otomatis
-const CACHE_NAME = 'absensi-cache-v55';
+const CACHE_NAME = 'absensi-cache-v56';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=55',
-  './tema.css?v=55',
-  './karakter-data.js?v=55',
-  './karakter.js?v=55',
-  './app.js?v=55',
+  './style.css?v=56',
+  './tema.css?v=56',
+  './karakter-data.js?v=56',
+  './karakter.js?v=56',
+  './app.js?v=56',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
@@ -34,8 +34,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = event.request.url;
 
-  // Data absensi/leaderboard dari Apps Script HARUS selalu fresh, jangan pernah di-cache.
-  if (url.includes('script.google.com')) {
+  // Semua yang BUKAN dari domain app ini (backend Vercel, Apps Script, dll) HARUS selalu fresh
+  // dan jangan pernah disimpan ke cache HP: isinya data absen + URL yang membawa token.
+  if (new URL(url).origin !== self.location.origin) {
     event.respondWith(fetch(event.request));
     return;
   }
