@@ -12,6 +12,14 @@ const VERCEL_BACKEND_URL = 'https://absensi-backend-ruby.vercel.app/api';
 // dipakai untuk validasi instan di HP begitu QR selesai discan (sebelum lanjut ke step lokasi/foto).
 const VALID_QR_CODE = 'MABES-SHOEPOLICE';
 
+// Area kantor buat cek "di luar area" (cuma untuk absen yang wajib scan QR kantor).
+// Isi KANTOR_LAT & KANTOR_LNG dengan koordinat kantor biar cek aktif; null = cek dimatikan.
+// Di luar radius, absen TIDAK ditolak: orangnya boleh lanjut dan absennya ditandai ke HR.
+const KANTOR_LAT = -6.9426868, KANTOR_LNG = 107.6120565, KANTOR_RADIUS_M = 150; // Mabes Shoepolice, Jl. Kembar VII No.3B, Bandung
+// Nomor WhatsApp HR buat tombol "Chat HR" di layar gagal (format 62812xxxx, tanpa +).
+// Kosong = WhatsApp kebuka tanpa nomor tujuan, orangnya pilih sendiri kontaknya.
+const HR_WA_NOMOR = '6285183027929';
+
 const GREETINGS = [
   { text: "Di era AI kayak sekarang, yang paling dibutuhin tetep manusia yang konsisten. Lo salah satunya! 💪", emoji: "🤖" },
   { text: "Inflasi boleh naik, tapi semangat lo jangan ikut-ikutan. Tetap gas hari ini!", emoji: "📈" },
@@ -63,6 +71,9 @@ let jenisAbsen = '', butuhQr = false, butuhKeterangan = false, isSakit = false;
 let keterangan = '', screenshotBase64 = '', qrResult = '';
 let latitude = '', longitude = '', photoBase64 = '';
 let stream = null, html5QrCode = null;
+// Layar gagal & kirim ulang: lokasiJauhM = jarak (m) kalau absen ditandai "di luar area";
+// waktuTekan = jam saat Kirim dipencet; kirimUlang = true kalau sempat gagal kirim karena sinyal.
+let lokasiJauhM = 0, waktuTekan = null, kirimUlang = false, gagalKode = '', gagalAt = '', gagalUlang = null;
 let absensiCache = null;
 
 // Status absen HARI INI milik user yang lagi login — dipakai buat nyoroti
@@ -634,7 +645,8 @@ function tampilkanKartuLogin(namaTersimpan) {
   document.getElementById('gateCardRegister').style.display = 'none';
   document.getElementById('appGate').classList.add('gate-login');
   document.getElementById('gateWelcomeText').textContent = 'Halo, ' + namaTersimpan;
-  document.getElementById('gatePinChar').innerHTML = (window.Karakter && Karakter.besar) ? Karakter.besar(namaTersimpan, 'biasa') : '';
+  document.getElementById('gatePinChar').innerHTML = '<img class="lg" src="img/logo-y.png" width="118" height="101" alt="Shoe Police">' +
+    ((window.Karakter && Karakter.besar) ? '<div class="pin-arch">' + Karakter.besar(namaTersimpan, 'biasa') + '</div>' : '');
   document.getElementById('gatePinLogin').value = '';
   gatePinSinkron();
 }
@@ -980,7 +992,7 @@ setInterval(updateCountdownCard, 1000);
 // Warna hero, ekspresi karakter, balon ucapan, tombol aksi, dan panel masuk/pulang/poin semuanya
 // diturunkan dari data absen hari ini yang sudah dimuat. Murni tampilan: tidak ada request baru,
 // dan hitungan poin tetap memakai computeDailyScore (tidak diubah).
-const HERO_WARNA = { belum: '#ffc845', telat: '#ff8a5c', tepat: '#8fd694', ijin: '#b9a5f2', sakit: '#7cc6fe', dinas: '#4fb8a8', pulang: '#f7a8c4', netral: '#ffc845' };
+const HERO_WARNA = { belum: '#ffc131', telat: '#ff8a5c', tepat: '#8fd694', ijin: '#b9a5f2', sakit: '#7cc6fe', dinas: '#4fb8a8', pulang: '#f7a8c4', netral: '#ffc131' };
 const BATAS_MASUK_MENIT = 8 * 60 + 5;
 let homeMood = { mood: 'biasa', kode: 'netral' };
 
@@ -993,11 +1005,11 @@ function langitHtml() {
   const now = new Date(), t = now.getHours() * 60 + now.getMinutes();
   const q = Math.min(1, Math.max(0, (t - 390) / 720)), mal = t >= 1065 || t < 360;
   const x = 6 + q * 78, y = 128 - Math.sin(q * Math.PI) * 52;
-  const awan = '<path d="M14 34a12 12 0 011-24 17 17 0 0132-3 13 13 0 0117 27z" fill="#fff" stroke="#1d1519" stroke-width="3" stroke-linejoin="round"/>';
-  const sinar = Array.from({ length: 8 }, (_, i) => '<path d="M0-21v-6" stroke="#1d1519" stroke-width="3.4" stroke-linecap="round" transform="rotate(' + (i * 45) + ')"/>').join('');
+  const awan = '<path d="M14 34a12 12 0 011-24 17 17 0 0132-3 13 13 0 0117 27z" fill="#fff" stroke="#1c2d28" stroke-width="3" stroke-linejoin="round"/>';
+  const sinar = Array.from({ length: 8 }, (_, i) => '<path d="M0-21v-6" stroke="#1c2d28" stroke-width="3.4" stroke-linecap="round" transform="rotate(' + (i * 45) + ')"/>').join('');
   const bendaLangit = mal
-    ? '<path d="M6-20a20 20 0 100 40 16 16 0 010-40z" fill="#fff" stroke="#1d1519" stroke-width="3" stroke-linejoin="round"/>'
-    : '<g>' + sinar + '</g><circle r="15" fill="#fff6d8" stroke="#1d1519" stroke-width="3"/>';
+    ? '<path d="M6-20a20 20 0 100 40 16 16 0 010-40z" fill="#fff" stroke="#1c2d28" stroke-width="3" stroke-linejoin="round"/>'
+    : '<g>' + sinar + '</g><circle r="15" fill="#fff6d8" stroke="#1c2d28" stroke-width="3"/>';
   return '<svg class="sun" width="54" height="54" viewBox="-27 -27 54 54" style="left:calc(' + x + '% - 27px);top:' + (y - 27) + 'px">' + bendaLangit + '</svg>' +
     '<svg class="cl" width="74" height="38" viewBox="0 0 74 38" style="left:0;top:84px">' + awan + '</svg>' +
     '<svg class="cl b" width="54" height="28" viewBox="0 0 74 38" style="left:0;top:118px">' + awan + '</svg>';
@@ -1160,28 +1172,38 @@ function showAbsenStep(id) {
   document.getElementById('step' + id).classList.add('active');
   perbaruiBarAbsen(String(id));
 }
-// Judul + bar langkah di atas halaman absen: 1/3 verifikasi (keterangan/QR/GPS), 2/3 foto, 3/3 selesai.
+// Langkah absen sesuai jenis yang dipilih (id step di index.html):
+// keterangan (2b), bukti sakit (2c), scan QR (3), lokasi (4), selfie (5).
+function langkahAbsen() {
+  const l = [];
+  if (butuhKeterangan) l.push('2b');
+  if (isSakit) l.push('2c');
+  if (butuhQr) l.push('3');
+  l.push('4');
+  if (!isSakit) l.push('5');
+  return l;
+}
+// Judul + bar langkah di atas halaman absen. Layar selesai (6) pakai layar penuh tanpa bar;
+// layar gagal ('Gagal') nandain langkah tempat masalahnya dengan warna merah.
 function perbaruiBarAbsen(id) {
   const bar = document.getElementById('absenStepBar');
   const n = document.getElementById('absenStepN');
   const judul = document.getElementById('absenJudul');
   if (!bar || !n || !judul) return;
-  let seg = 0;
-  if (['2b', '2c', '3', '4'].includes(id)) seg = 1; else if (id === '5') seg = 2; else if (id === '6') seg = 3;
-  if (seg) {
-    judul.textContent = seg === 3 ? 'Selesai' : (jenisAbsen || 'Absensi');
-    n.textContent = seg + '/3';
+  document.getElementById('page-absen').classList.toggle('fin-mode', id === '6');
+  const langkah = langkahAbsen();
+  const idx = langkah.indexOf(id === 'Gagal' ? gagalAt : id);
+  if (idx >= 0) {
+    judul.textContent = jenisAbsen || 'Absensi';
+    n.textContent = (idx + 1) + '/' + langkah.length;
     bar.style.display = 'grid';
-    bar.querySelectorAll('i').forEach((s, i) => s.classList.toggle('on', i < seg));
+    bar.style.gridTemplateColumns = 'repeat(' + langkah.length + ', 1fr)';
+    bar.innerHTML = langkah.map((_, i) =>
+      '<i class="' + (i <= idx ? 'on' : '') + (i === idx ? ' cur' : '') + (i === idx && id === 'Gagal' ? ' bad' : '') + '"></i>').join('');
   } else {
     judul.textContent = 'Absensi';
     n.textContent = '';
     bar.style.display = 'none';
-  }
-  if (id === '6') {
-    const e = (document.getElementById('finalEmoji').textContent || '').trim();
-    const mood = e === '❌' ? 'kaget' : e === '🤒' ? 'sakit' : 'sip';
-    document.getElementById('finalChar').innerHTML = (window.Karakter && Karakter.besar) ? Karakter.besar(nama, mood) : '';
   }
 }
 // Login/daftar sekarang cuma ada SATU pintu: app gate di awal app.
@@ -1266,6 +1288,7 @@ function pilihJenis(jenis, perluQr, perluKeterangan, sakitMode) {
 
   jenisAbsen = jenis; butuhQr = perluQr; butuhKeterangan = perluKeterangan; isSakit = sakitMode;
   screenshotBase64 = ''; keterangan = '';
+  lokasiJauhM = 0; waktuTekan = null; kirimUlang = false;
   document.getElementById('keteranganInput').value = '';
   document.getElementById('keteranganErrorBox').innerHTML = '';
   document.getElementById('uploadErrorBox').innerHTML = '';
@@ -1321,13 +1344,14 @@ async function startQrScanner() {
         restartAnimasi(document.getElementById('qr-reader'), 'qr-sukses');
         setTimeout(() => { showAbsenStep(4); getLocation(); }, 800);
       } else {
-        document.getElementById('qrResultBox').innerHTML =
-          '<div class="status-box status-fail">❌ QR tidak valid. Ini bukan QR resmi kantor — absen dibatalkan, silakan scan ulang QR di lokasi kantor.</div>';
-        setTimeout(() => { kembaliKePemilihanJenis(); }, 2000);
+        document.getElementById('qrResultBox').innerHTML = '';
+        qrResult = '';
+        tampilGagal('qr', { at: '3', ulang: () => { showAbsenStep(3); startQrScanner(); } });
       }
     }, () => {}
   ).catch(err => {
-    document.getElementById('qrResultBox').innerHTML = '<div class="status-box status-fail">Gagal akses kamera: ' + err + '</div>';
+    document.getElementById('qrResultBox').innerHTML = '';
+    tampilGagal('kam', { at: '3', ulang: () => { showAbsenStep(3); startQrScanner(); } });
   });
 }
 
@@ -1336,30 +1360,46 @@ async function startQrScanner() {
 function kembaliKePemilihanJenis() {
   if (html5QrCode) { try { html5QrCode.stop(); } catch(e){} }
   qrResult = ''; keterangan = ''; screenshotBase64 = ''; photoBase64 = '';
+  lokasiJauhM = 0; waktuTekan = null; kirimUlang = false;
   document.getElementById('qrResultBox').innerHTML = '';
   document.getElementById('locationResultBox').innerHTML = '';
   showAbsenStep(2);
 }
+// Jarak dua titik (meter), rumus haversine.
+function jarakMeter(lat1, lng1, lat2, lng2) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+}
+// Setelah lokasi beres (di area, atau di luar area tapi orangnya pilih "tetap absen"): lanjut ke selfie / kirim.
+function lanjutSetelahLokasi() {
+  if (isSakit) { submitAbsensi(); }
+  else { showAbsenStep(5); startCamera(); }
+}
 function getLocation() {
-  if (!navigator.geolocation) {
-    document.getElementById('locationResultBox').innerHTML = '<div class="status-box status-fail">Browser tidak support GPS</div>'; return;
-  }
+  lokasiJauhM = 0;
+  const ulang = () => { showAbsenStep(4); getLocation(); };
+  if (!navigator.geolocation) { tampilGagal('gps', { at: '4', ulang }); return; }
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       latitude = pos.coords.latitude; longitude = pos.coords.longitude;
       document.getElementById('locationResultBox').innerHTML =
         '<div class="status-box status-ok">📍 ' + latitude.toFixed(5) + ', ' + longitude.toFixed(5) + '</div>';
-      if (isSakit) { setTimeout(() => submitAbsensi(), 800); }
-      else { setTimeout(() => { showAbsenStep(5); startCamera(); }, 800); }
+      // Di luar area kantor: bukan ditolak, tapi absennya ditandai ke HR (kalau orangnya mau lanjut).
+      if (butuhQr && KANTOR_LAT != null && KANTOR_LNG != null) {
+        const jarak = jarakMeter(latitude, longitude, KANTOR_LAT, KANTOR_LNG);
+        if (jarak > KANTOR_RADIUS_M) { tampilGagal('jauh', { at: '4', jarak, ulang }); return; }
+      }
+      setTimeout(lanjutSetelahLokasi, 800);
     },
-    (err) => { document.getElementById('locationResultBox').innerHTML = '<div class="status-box status-fail">Gagal ambil lokasi: ' + err.message + '</div>'; },
+    () => { tampilGagal('gps', { at: '4', ulang }); },
     { enableHighAccuracy:true, timeout:10000 }
   );
 }
 function startCamera() {
   navigator.mediaDevices.getUserMedia({ video: { facingMode:"user" } })
     .then((s) => { stream = s; document.getElementById('camera-view').srcObject = stream; })
-    .catch((err) => { alert('Gagal akses kamera: ' + err); });
+    .catch(() => { tampilGagal('kam', { at: '5', ulang: () => { showAbsenStep(5); startCamera(); } }); });
 }
 function capturePhoto() {
   const video = document.getElementById('camera-view');
@@ -1383,10 +1423,36 @@ function retakePhoto() {
   document.getElementById('submitBtn').style.display = 'none';
   photoBase64 = '';
 }
+// Penanda absen janggal. Disimpan di kolom keterangan (tanpa ubah backend), dibaca HR di "Perlu dicek".
+const RE_PENANDA = /\s*\[(LUAR AREA (\d+) m|TEKAN KIRIM (\d\d:\d\d))\]/g;
+function bersihKet(k) { return String(k || '').replace(RE_PENANDA, '').trim(); }
+function ketUntukHR(k) {
+  return String(k || '')
+    .replace(/\s*\[LUAR AREA (\d+) m\]/g, (m, j) => ' ⚠️ Absen ' + j + ' m dari kantor.')
+    .replace(/\s*\[TEKAN KIRIM (\d\d:\d\d)\]/g, (m, j) => ' ⚠️ Pencet Kirim jam ' + j + ', baru sampai karena sinyal putus.').trim();
+}
+function penandaDariRows(rows) {
+  const o = [];
+  (rows || []).forEach(r => {
+    const k = String(r.keterangan || '');
+    const j = k.match(/\[LUAR AREA (\d+) m\]/), t = k.match(/\[TEKAN KIRIM (\d\d:\d\d)\]/);
+    if (j) o.push('Absen ' + j[1] + ' m dari kantor');
+    if (t) o.push('Pencet Kirim jam ' + t[1] + ', kirimnya telat');
+  });
+  return o;
+}
+function jamHHMM(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+
 function submitAbsensi() {
   const submitBtn = document.getElementById('submitBtn');
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Mengirim...'; }
   if (isSakit) document.getElementById('locationResultBox').innerHTML += '<div class="status-box status-ok" style="margin-top:8px">Mengirim data...</div>';
+  // Jam saat Kirim pertama dipencet. Kalau kirimnya gagal (sinyal putus) lalu diulang, HR dikasih tahu
+  // lewat penanda di keterangan: jam server = jam sampai, jam tekan = jam yang tertulis di penanda.
+  if (!waktuTekan) waktuTekan = new Date();
+  const ketKirim = [keterangan,
+    lokasiJauhM ? '[LUAR AREA ' + lokasiJauhM + ' m]' : '',
+    kirimUlang ? '[TEKAN KIRIM ' + jamHHMM(waktuTekan) + ']' : ''].filter(Boolean).join(' ');
   // Identitas dikirim lewat token, BUKAN lewat nama. Server yang menentukan
   // absen ini tercatat atas nama siapa — jadi absen gak bisa dititipin.
   //
@@ -1395,7 +1461,7 @@ function submitAbsensi() {
   // dipakai endpoint lain yang sudah terverifikasi jalan normal.
   fetch(SCRIPT_URL, {
     method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-    body: JSON.stringify({ token: getToken(), jenisAbsen, keterangan, isSakit, latitude, longitude, qrResult, butuhQr,
+    body: JSON.stringify({ token: getToken(), jenisAbsen, keterangan: ketKirim, isSakit, latitude, longitude, qrResult, butuhQr,
       photoBase64: isSakit ? '' : photoBase64, screenshotBase64: isSakit ? screenshotBase64 : '' })
   })
   .then(res => res.json())
@@ -1413,7 +1479,9 @@ function submitAbsensi() {
     }
 
     const statusBox = document.getElementById('finalStatus');
+    let ok = false, pesan = '';
     if (data.result === 'success') {
+      ok = true;
       document.getElementById('finalEmoji').textContent = isSakit ? '🤒' : (butuhQr && data.qrStatus !== 'VALID') ? '⚠️' : '✅';
       if (isSakit) { statusBox.className = 'status-box status-ok'; statusBox.textContent = 'Absensi Sakit berhasil! Semoga cepat sembuh 🙏'; }
       else if (!butuhQr) { statusBox.className = 'status-box status-ok'; statusBox.textContent = '✅ Absensi (' + jenisAbsen + ') berhasil!'; }
@@ -1421,21 +1489,132 @@ function submitAbsensi() {
         statusBox.className = 'status-box ' + (data.qrStatus === 'VALID' ? 'status-ok' : 'status-fail');
         statusBox.textContent = data.qrStatus === 'VALID' ? '✅ Absensi berhasil! QR valid.' : '⚠️ Absensi tercatat, QR tidak valid.';
       }
+      if (butuhQr && data.qrStatus !== 'VALID') pesan = 'QR tidak valid, HR akan cek.';
     } else {
+      pesan = data.message || '';
       document.getElementById('finalEmoji').textContent = '❌';
       statusBox.className = 'status-box status-fail'; statusBox.textContent = 'Gagal: ' + data.message;
     }
-    restartAnimasi(document.getElementById('finalEmoji'), 'anim-pop');
+    isiSelesai(ok, pesan);
     showAbsenStep(6);
+    waktuTekan = null; kirimUlang = false; lokasiJauhM = 0;
   })
-  .catch(err => {
-    alert('Gagal mengirim: ' + err);
+  .catch(() => {
+    // Sinyal putus / server nggak kejangkau. QR, lokasi, foto, dan jam tekan masih disimpan di HP,
+    // jadi "Kirim ulang" cuma ngirim lagi tanpa ngulang apa pun.
+    kirimUlang = true;
     if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '✅ Submit Absensi'; }
+    tampilGagal('net', { at: isSakit ? '4' : '5', ulang: submitAbsensi });
   });
+}
+
+// ===== LAYAR SELESAI (kotak sepatu + label) =====
+const BARCODE_SVG = (() => {
+  let x = 0, o = '', q = 5;
+  while (x < 300) { q = (q * 73 + 41) % 97; const w = 1.5 + q % 4 * 1.4; o += 'M' + x + ' 0h' + w + 'v30h-' + w + 'z'; x += w + 1.6 + q % 3 * 1.5; }
+  return '<svg class="bc" viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><path d="' + o + '" fill="#1c2d28"/></svg>';
+})();
+const LOGO_D = '<img class="lg" src="img/logo-d.png" width="88" height="75" alt="">';
+const HARI_NAMA = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+function isiSelesai(ok, pesan) {
+  const tekan = waktuTekan || new Date(), jam = jamHHMM(tekan), menit = tekan.getHours() * 60 + tekan.getMinutes();
+  const sekarang = new Date();
+  let kode = 'tepat', mood = 'senang', judul = '', sub = '', jl = 'Masuk', stamp = '';
+  if (!ok) { kode = 'gagal'; mood = 'kaget'; judul = 'Absen belum masuk'; sub = pesan || 'Coba lagi, atau hubungi HR.'; jl = 'Jam'; }
+  else {
+    const j = jenisAbsen;
+    if (j === 'Absen Masuk') { if (menit <= BATAS_MASUK_MENIT) { judul = 'Tepat waktu!'; stamp = 'Tepat'; } else { kode = 'telat'; mood = 'kaget'; judul = 'Kecatat, tapi telat'; stamp = 'Telat'; } }
+    else if (j === 'Absen Pulang') { kode = 'pulang'; mood = 'sip'; judul = 'Hati-hati di jalan'; jl = 'Pulang'; stamp = 'Lengkap'; }
+    else if (j === 'Dinas Lapangan dari Rumah') { kode = 'dinas'; judul = 'Selamat dinas'; sub = 'Pulangnya absen lagi ya.'; jl = 'Mulai'; stamp = 'Dinas'; }
+    else if (j === 'Pulang dari Luar') { kode = 'pulang'; mood = 'sip'; judul = 'Dinas selesai'; jl = 'Pulang'; stamp = 'Lengkap'; }
+    else if (j === 'Sakit') { kode = 'sakit'; mood = 'sakit'; judul = 'Cepat sembuh ya'; sub = 'HR udah dapat kabarnya.'; jl = 'Lapor'; }
+    else if (j === 'Ijin dari Rumah') { kode = 'ijin'; mood = 'biasa'; judul = 'Ijin tercatat'; sub = 'Kalau jadi datang, tinggal Absen Masuk.'; jl = 'Ijin'; stamp = 'Ijin'; }
+    else if (j === 'Ijin dari Kantor') { kode = 'ijin'; mood = 'biasa'; judul = 'Ijin tercatat'; sub = 'Keluar kantor jam ' + jam + '.'; jl = 'Ijin'; stamp = 'Ijin'; }
+    else { judul = 'Absensi tercatat'; }
+    if (lokasiJauhM) sub = (sub + ' Lokasinya ditandai ke HR.').trim();
+    if (kirimUlang) sub = (sub + ' Kekirim jam ' + jamHHMM(sekarang) + ', HR tahu kamu pencet Kirim jam ' + jam + '.').trim();
+    if (pesan) sub = (sub + ' ' + pesan).trim();
+  }
+  const warna = (window.Karakter && Karakter.warna[kode]) || (kode === 'gagal' ? '#ffd2cc' : '#ffc131');
+  const kar = (window.Karakter && Karakter.besar) ? Karakter.besar(nama, mood) : '';
+  document.getElementById('finBox').innerHTML =
+    '<div class="fin" style="background:' + warna + '">' +
+    '<div class="peti"><div class="don ' + (kode === 'telat' || kode === 'gagal' ? 'sad' : '') + '" id="finalChar">' + kar + '</div><div class="lid"></div><div class="box">' + LOGO_D + '<div class="sp"></div></div></div>' +
+    '<div class="lbl">' + (stamp ? '<span class="stamp ' + (kode === 'telat' ? 'tl' : '') + '">' + stamp + '</span>' : '') +
+    '<h2>' + escapeHtml(judul) + '</h2>' + (sub ? '<p>' + escapeHtml(sub) + '</p>' : '') +
+    '<dl><div><dt>' + jl + '</dt><dd>' + jam + '</dd></div><div><dt>Hari</dt><dd>' + HARI_NAMA[sekarang.getDay()] + '</dd></div><div><dt>Tanggal</dt><dd>' +
+    String(sekarang.getDate()).padStart(2, '0') + '/' + String(sekarang.getMonth() + 1).padStart(2, '0') + '</dd></div></dl>' + BARCODE_SVG + '</div>' +
+    '<button class="btn" onclick="goPage(\'home\')">Kembali ke Home</button>' +
+    '<button class="btn w" onclick="resetAbsen()">Absen Lagi</button>' +
+    (ok && kode !== 'telat' ? confettiHtml() : '') + '</div>';
+}
+function confettiHtml() {
+  const warna = ['#ffc131', '#1c2d28', '#fff', '#7cc6fe', '#ff8a5c', '#f7a8c4'];
+  let o = '<div class="confetti" aria-hidden="true">';
+  for (let i = 0; i < 26; i++) {
+    o += '<i style="left:' + Math.round(Math.random() * 100) + '%;background:' + warna[i % warna.length] + ';animation-delay:' + (Math.random() * 0.9).toFixed(2) + 's;animation-duration:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--r:' + Math.round(Math.random() * 360) + 'deg"></i>';
+  }
+  return o + '</div>';
+}
+
+// ===== LAYAR GAGAL TERPANDU =====
+// Tiap kegagalan (QR salah, kamera ditolak, GPS mati, di luar area, sinyal putus) punya layar sendiri:
+// bilang masalahnya, kasih langkah berikutnya, dan data yang sudah ada nggak perlu diulang.
+const GAGAL_IKON = {
+  qr: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 13v3"/><path class="x" d="M5 5l14 14"/>',
+  kam: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/><path class="x" d="M4 4l16 17"/>',
+  gps: '<path d="M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2"/><path class="x" d="M4 3l16 18"/>',
+  net: '<path d="M3 9a13 13 0 0118 0M6 13a8.5 8.5 0 0112 0M9 16.5a4 4 0 016 0M12 20h.01"/><path class="x" d="M5 4l14 17"/>'
+};
+const GAGAL = {
+  qr: { col: '#ffc131', h: 'Itu bukan QR kantor', p: 'Cari QR yang ditempel di kantor, terus arahkan lagi.', b: 'Scan lagi', hr: 1 },
+  kam: { col: '#f7a8c4', h: 'Kamera belum diizinin', how: ['Buka Setelan HP, pilih Aplikasi', 'Pilih Chrome atau Safari, buka Izin', 'Nyalain Kamera, terus balik ke sini'], b: 'Udah, coba lagi', hr: 1 },
+  gps: { col: '#7cc6fe', h: 'Lokasi kamu nggak kebaca', how: ['Tarik layar dari atas', 'Nyalain Lokasi atau GPS', 'Balik ke sini'], b: 'Udah, coba lagi', hr: 1 },
+  jauh: { h: 'Kamu di luar area kantor', p: 'Kalau udah di kantor, geser ke dekat jendela biar GPS-nya pas.', b: 'Cek lokasi lagi', alt: 'Tetap absen, tandai ke HR' },
+  net: { col: '#b9a5f2', h: 'Belum kekirim', p: 'Sinyalnya putus. QR, lokasi, dan foto kamu masih ada, jadi nggak perlu ngulang. Jangan tutup app dulu.', b: 'Kirim ulang' }
+};
+function tampilGagal(kode, o) {
+  o = o || {};
+  const g = GAGAL[kode];
+  gagalKode = kode; gagalAt = o.at || '4'; gagalUlang = o.ulang || null;
+  if (html5QrCode) { try { html5QrCode.stop().catch(() => {}); } catch (e) {} }
+  const kar = (mood) => (window.Karakter && Karakter.besar) ? Karakter.besar(nama, mood) : '';
+  const gambar = kode === 'jauh'
+    ? '<div class="view far"><svg viewBox="0 0 100 92" preserveAspectRatio="none" fill="none" stroke="#1c2d28" stroke-width="1.2" stroke-linecap="round"><path d="M42 42L72 68"/></svg>' +
+      '<div class="of">Kantor</div><div class="yo">' + (window.Karakter ? Karakter.tile(nama, 'bingung', '#fff', 60) : '') + '</div><div class="m">' + (o.jarak || 0) + ' m</div></div>'
+    : '<div class="view" style="background:' + g.col + '"><div class="gc">' + kar(kode === 'net' ? 'kaget' : 'bingung') + '</div><div class="prop"><svg viewBox="0 0 24 24">' + GAGAL_IKON[kode] + '</svg></div></div>';
+  const jamTekan = jamHHMM(waktuTekan || new Date());
+  document.getElementById('gagalBox').innerHTML = gambar +
+    '<div role="alert"><h2>' + g.h + '</h2>' + (g.p ? '<p class="gp">' + g.p + '</p>' : '') + '</div>' +
+    (kode === 'net' ? '<div class="lock"><span>Jam kamu pencet Kirim</span><span class="num">' + jamTekan + '</span></div>' : '') +
+    (g.how ? '<ol class="how">' + g.how.map(x => '<li>' + x + '</li>').join('') + '</ol>' : '') +
+    '<div class="aksi2"><button class="btn" id="gagalLagiBtn" onclick="gagalLagi()">' + g.b + '</button>' +
+    (g.alt ? '<button class="btn w s" onclick="gagalTandai()">' + g.alt + '</button>' : '') +
+    (g.hr ? '<button class="btn w s" onclick="gagalChatHR()">Chat HR</button>' : '') + '</div>';
+  showAbsenStep('Gagal');
+}
+function gagalLagi() {
+  const f = gagalUlang;
+  if (gagalKode === 'net') {
+    const b = document.getElementById('gagalLagiBtn');
+    if (b) { b.disabled = true; b.textContent = 'Mengirim...'; }
+  }
+  if (typeof f === 'function') f();
+}
+// Di luar area: tetap absen, tapi ditandai ke HR (jarak ikut tersimpan di keterangan).
+function gagalTandai() {
+  const m = document.querySelector('#gagalBox .far .m');
+  lokasiJauhM = m ? parseInt(m.textContent, 10) || 0 : 0;
+  lanjutSetelahLokasi();
+}
+function gagalChatHR() {
+  const teks = 'Halo HR, aku ' + nama + ' mau absen (' + (jenisAbsen || 'absen') + ') tapi ' + GAGAL[gagalKode].h.toLowerCase() + '.';
+  window.open('https://wa.me/' + HR_WA_NOMOR + '?text=' + encodeURIComponent(teks), '_blank', 'noopener');
 }
 function resetAbsen() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   photoBase64 = ''; qrResult = ''; keterangan = ''; screenshotBase64 = '';
+  lokasiJauhM = 0; waktuTekan = null; kirimUlang = false;
   document.getElementById('captured-photo').style.display = 'none';
   document.getElementById('camera-view').style.display = 'block';
   document.getElementById('captureBtn').style.display = 'block';
@@ -1521,7 +1700,7 @@ function pilihHariKalender(d) {
   const st = timStatus(sorted), dasar = st.dasar;
   const masuk = sorted.find(r => r.jenisAbsen === 'Absen Masuk') || sorted.find(r => r.jenisAbsen === 'Dinas Lapangan dari Rumah');
   const pulang = sorted.find(r => r.jenisAbsen === 'Absen Pulang') || sorted.find(r => r.jenisAbsen === 'Pulang dari Luar');
-  const ket = sorted.filter(r => r.keterangan && !JENIS_IJIN.includes(r.jenisAbsen)).map(r => r.keterangan);
+  const ket = sorted.filter(r => bersihKet(r.keterangan) && !JENIS_IJIN.includes(r.jenisAbsen)).map(r => bersihKet(r.keterangan));
   const poin = (() => { try { return computeDailyScore(sorted); } catch (e) { return '--'; } })();
   const baris = masuk ? 'Masuk ' + fmtJamRow(masuk) + (pulang ? ', pulang ' + fmtJamRow(pulang) : '')
     : (st.catatan[0] || ket[0] || 'Nggak ada jam masuk');
@@ -1619,8 +1798,8 @@ function renderRiwayat(absensi) {
       const jam = String(row.jam).padStart(2, '0') + ':' + String(row.menit).padStart(2, '0');
       const lambatTag = (row.jenisAbsen === 'Absen Masuk' && isLambat(row.jam, row.menit) && !adaIjinRumah)
         ? '<span class="riwayat-lambat">Terlambat</span>' : '';
-      const ketHtml = row.keterangan
-        ? '<div class="riwayat-ket">' + escapeHtml(row.keterangan) + '</div>' : '';
+      const ketHtml = bersihKet(row.keterangan)
+        ? '<div class="riwayat-ket">' + escapeHtml(bersihKet(row.keterangan)) + '</div>' : '';
       return `<div class="riwayat-item">
         <div class="riwayat-icon">${icon}</div>
         <div class="riwayat-info">
@@ -1827,7 +2006,7 @@ function teksCatatanIjin(r, masuk) {
   } else {
     t = 'Ijin dari kantor jam ' + jam;
   }
-  return r.keterangan ? t + ' — ' + r.keterangan : t;
+  return bersihKet(r.keterangan) ? t + ' — ' + bersihKet(r.keterangan) : t;
 }
 
 // dayRows: baris absen SATU hari, sudah urut jam. Balikin { items, catatan:[{row, teks}] }
@@ -2457,6 +2636,7 @@ function hrRenderHariIni() {
   if (jam) { const n = new Date(); jam.textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); }
   if (!hrTodayCache.length) {
     if (split) split.innerHTML = '';
+    const cb = document.getElementById('hrCek'); if (cb) cb.innerHTML = '';
     container.innerHTML = '<div class="riwayat-empty">Tidak ada data karyawan.</div>';
     return;
   }
@@ -2471,6 +2651,14 @@ function hrRenderHariIni() {
     split.innerHTML = HR_GRUP.filter(g => (grup[g.kode] || []).length)
       .map(g => `<span style="flex:${grup[g.kode].length};background:${g.warna}" title="${g.judul}">${grup[g.kode].length}</span>`).join('');
   }
+  // "Perlu dicek": absen dari luar area kantor atau yang kirimnya telat karena sinyal putus.
+  const perluDicek = sorted.map(emp => ({ emp, tanda: penandaDariRows(emp.absensi) })).filter(x => x.tanda.length);
+  const cekHtml = perluDicek.length
+    ? `<section class="cek"><div class="sp"></div><div class="h"><h3>Perlu dicek</h3><span>${perluDicek.length} orang</span></div>` +
+      perluDicek.map(({ emp, tanda }) => `<button type="button" class="row" onclick="hrOpenDetailFromToday('${escapeHtml(emp.nama)}')">${avatarKarakter(emp.nama, timStatus(emp.absensi || []), 50, 'kt-hr')}<span class="x"><b>${escapeHtml(emp.nama)}</b><small>${tanda.map(escapeHtml).join('<br>')}</small></span></button>`).join('') + '</section>'
+    : '';
+  const cekBox = document.getElementById('hrCek');
+  if (cekBox) cekBox.innerHTML = cekHtml;
   container.innerHTML = HR_GRUP.filter(g => (grup[g.kode] || []).length).map(g => {
     const rows = grup[g.kode].map(({ emp, ts }) => {
       const st = hrStatusHariIni(emp.absensi);
@@ -3119,7 +3307,7 @@ function hrRenderDetailRiwayat(absensi, month, year) {
       const jam = String(row.jam).padStart(2, '0') + ':' + String(row.menit).padStart(2, '0');
       const lambatTag = (row.jenisAbsen === 'Absen Masuk' && isLambat(row.jam, row.menit) && !adaIjinRumah)
         ? '<span class="riwayat-lambat">Terlambat</span>' : '';
-      const ketHtml = row.keterangan ? '<div class="riwayat-ket">' + escapeHtml(row.keterangan) + '</div>' : '';
+      const ketHtml = row.keterangan ? '<div class="riwayat-ket">' + escapeHtml(ketUntukHR(row.keterangan)) + '</div>' : '';
 
       // Simpan row lengkap (termasuk lokasi/foto/QR) ke array global, dipakai saat modal dibuka
       hrDetailRowsFlat.push(row);
@@ -3465,7 +3653,7 @@ function hrOpenAbsenDetail(idx) {
   const ketSection = document.getElementById('hrAmKeteranganSection');
   if (row.keterangan) {
     ketSection.style.display = 'block';
-    document.getElementById('hrAmKeteranganBox').textContent = row.keterangan;
+    document.getElementById('hrAmKeteranganBox').textContent = ketUntukHR(row.keterangan);
   } else {
     ketSection.style.display = 'none';
   }
@@ -3483,3 +3671,19 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch((err) => console.error('SW gagal register:', err));
   });
 }
+
+// ===== LAYAR PEMBUKA (logo Shoe Police + strip polisi) =====
+// Sekali per sesi buka app. Cuma hiasan: nggak nahan klik, dan hilang sendiri.
+(function () {
+  const sp = document.getElementById('splash');
+  if (!sp) return;
+  let sudah = false;
+  try { sudah = sessionStorage.getItem('splash_done') === '1'; sessionStorage.setItem('splash_done', '1'); } catch (e) {}
+  if (sudah) { sp.remove(); return; }
+  const kurangGerak = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tutup = () => sp.remove();
+  setTimeout(() => {
+    if (kurangGerak || !sp.animate) return tutup();
+    sp.animate({ clipPath: ['circle(120% at 50% 50%)', 'circle(0% at 50% 50%)'] }, { duration: 480, easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' }).finished.then(tutup, tutup);
+  }, kurangGerak ? 700 : 1500);
+})();

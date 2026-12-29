@@ -28,6 +28,8 @@ Dokumen ini isinya status backend TIAP endpoint yang dipanggil app ini (`app.js`
 | `resetPinSendiri` | Vercel (`/api/resetPinSendiri`, POST) — **endpoint baru** | **Live di production sejak 2026-12-29.** Terverifikasi: tanpa token / token palsu → UNAUTHORIZED, 3 file kunci tetap 404. **Jalur sukses (PIN benar-benar terhapus di sheet) BELUM dites ke spreadsheet asli** — tes lewat app pakai baris fiktif. | 2026-12-29 (hanya jalur ditolak) |
 | `ubahRole` | Vercel (`/api/hr`, POST) — **action baru** | **Live di production sejak 2026-12-29**, dengan penjaga: role harus valid, tolak kalau hr/admin jadi nol, tolak ubah role akun sendiri (token HR-key dikecualikan). 17/17 tes lokal (tanpa spreadsheet) lulus. **Jalur sukses (tulis kolom B di sheet asli) BELUM dites.** | 2026-12-29 (hanya jalur ditolak) |
 | `getAbsenTimHariIni` | Vercel (`/api/getAbsenTimHariIni`, GET) — **endpoint baru** | **Live di production sejak 2026-12-29.** Terverifikasi: tanpa token / token palsu → UNAUTHORIZED. **Isi data (tanpa field sensitif, Sakit → Tidak masuk, admin tidak ikut) BELUM dites ke spreadsheet asli.** Cache 45 detik per instance server. | 2026-12-29 (hanya jalur ditolak) |
+| `getKarakter` | Vercel (`/api/getKarakter`, GET, publik) — **endpoint baru** | **Live di production** (deployment `dpl_Fgy5GNDPxxde8MDvihDdecYmTMUx`). Diuji tanpa token oleh Claude Code; penulisan nyata ke kolom D belum dikonfirmasi pemilik lewat sheet. | 2026-12-29 |
+| `setKarakter` | Vercel (`/api/setKarakter`, POST) — **endpoint baru** | **Live di production** (deployment yang sama). Sama: tes penulisan nyata ke sheet `KARYAWAN` kolom D belum dikonfirmasi. | 2026-12-29 |
 | `getSlipGajiPdf` | Vercel | Lengkap & terverifikasi — auth konsisten dengan Apps Script; render PDF sudah dites match dengan `getPayroll` saat Tahap 4 | 2026-09-22 |
 | `daftar` | Apps Script (`SCRIPT_URL`) | Lengkap — tidak pernah masuk scope migrasi | — |
 | `login` | Apps Script (`SCRIPT_URL`) | Lengkap — tidak pernah masuk scope migrasi | — |
@@ -95,7 +97,24 @@ Layar sambutan `#izinGate` (`index.html`, logikanya `cekIzinPertama()` / `izinMi
 
 ## Catatan: tema karakter kartun (frontend saja)
 
-Tampilan app memakai tema "Absensi Karakter": `tema.css` (warna, hero, nav), `karakter-data.js` (60 karakter SVG) dan `karakter.js` (menggambar karakter). Semuanya aset statis — **tidak ada endpoint baru, tidak ada perubahan backend, dan rumus skor tidak berubah**. Karakter tiap karyawan ditentukan dari hash nama (FNV-1a, nama huruf kecil, mod 60), jadi sama di semua HP tanpa perlu simpan apa pun di server. Foto profil (kalau ada) menggantikan karakter besar di halaman Profil. Untuk balik ke tema lama: hapus `<link ... tema.css>` di `index.html`.
+Tampilan app memakai tema "Absensi Karakter": `tema.css` (warna, hero, nav), `karakter-data.js` (60 karakter SVG) dan `karakter.js` (menggambar karakter). Semuanya aset statis — **tidak ada endpoint baru, tidak ada perubahan backend, dan rumus skor tidak berubah**. Karakter tiap karyawan ditentukan dari hash nama (FNV-1a, nama huruf kecil, mod 60), jadi sama di semua HP tanpa perlu simpan apa pun di server. Foto profil (kalau ada) menggantikan karakter besar di halaman Profil. Garis tebal hanya dipakai di karakter dan tombol utama; kartu, daftar, dan tombol kedua dibedakan lewat warna isi. Identitas Shoe Police (logo `img/logo-d.png` / `img/logo-y.png`, strip polisi, layar pembuka, kotak sepatu di layar selesai) ikut di tema ini. Tile kecil (daftar/grid) memakai wajah zoom `mini()` di `karakter.js`. Untuk balik ke tema lama: hapus `<link ... tema.css>` di `index.html`.
+
+## Kontrak: pilihan karakter (2026-12-29) — sudah live di backend
+
+**`GET /api/getKarakter`** — publik (tanpa token), sama seperti `getKaryawan`. Balikan `{ result: 'success', data: { "<nama huruf kecil>": 0-59 } }`. Hanya yang sudah memilih yang ada di peta; sisanya jatuh ke hash nama di frontend. Disimpan di cache localStorage `absensi_karakter_map`.
+
+**`POST /api/setKarakter`** — body JSON (`Content-Type: text/plain`) `{ token, karakter: 0-59 | null }`. Nama diambil dari token, bukan dari body. `null` = kembali ke karakter otomatis (kolom dikosongkan). Menulis sheet `KARYAWAN` kolom D. Error: `KARAKTER_TIDAK_VALID`, `SUDAH_DIPAKAI` (karakter sudah dipilih orang lain), `UNAUTHORIZED`. Risiko yang diketahui: dua orang memilih karakter yang sama persis bersamaan, dan cache 60 detik per instance.
+
+Batas Vercel Hobby = 12 function; endpoint baru harus digabung ke file yang ada.
+
+## Catatan: layar gagal terpandu + penanda di keterangan (frontend saja, 2026-12-29)
+
+Alur absen punya layar khusus untuk lima kegagalan (`tampilGagal()` di `app.js`): QR salah, kamera ditolak, GPS mati, di luar area kantor, sinyal putus. **Tidak ada endpoint baru dan tidak ada perubahan backend.** `submitAbsensi` tetap di Apps Script dan body-nya sama; bedanya hanya isi kolom `keterangan` yang bisa diberi penanda teks:
+
+- `[LUAR AREA 240 m]` — orangnya memilih "Tetap absen, tandai ke HR" saat jaraknya di luar radius kantor. Absen TIDAK ditolak. Cek jarak hanya aktif untuk jenis absen yang wajib scan QR, dan hanya kalau `KANTOR_LAT` / `KANTOR_LNG` di `app.js` diisi (default `null` = cek mati). Radius `KANTOR_RADIUS_M` = 150.
+- `[TEKAN KIRIM 07:58]` — pengiriman sempat gagal karena sinyal putus lalu "Kirim ulang"; angkanya jam Kirim pertama dipencet. **Jam yang tercatat di sheet tetap jam server saat data sampai** (backend belum menerima jam dari HP). Jadi penanda ini hanya memberi tahu HR, belum mengubah jam hitungan skor.
+
+Di sisi karyawan penanda dibuang dari tampilan (`bersihKet()`); di Mode HR dibaca sebagai bagian "Perlu dicek" di tab Hari ini (`penandaDariRows()`) dan ditampilkan lebih ramah di detail (`ketUntukHR()`). Tombol "Chat HR" memakai `HR_WA_NOMOR` (default kosong = WhatsApp terbuka tanpa nomor tujuan).
 
 ## Aturan wajib ke depannya
 
