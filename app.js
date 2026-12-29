@@ -118,7 +118,138 @@ function isLambat(jam, menit) {
 }
 
 // NAV
+// ===== PILIHAN KARAKTER (disimpan di server: kolom D sheet KARYAWAN) =====
+// getKarakter publik (tanpa token), jadi bisa dipanggil sebelum login. Hasil terakhir disimpan di HP
+// supaya karakter langsung benar saat app dibuka, lalu disegarkan di latar belakang.
+const KARAKTER_LS = 'absensi_karakter_map';
+let karakterMuatTerakhir = 0, karakterSedangMuat = null;
+(function () {
+  try { if (window.Karakter) Karakter.setPilihan(JSON.parse(localStorage.getItem(KARAKTER_LS) || '{}')); } catch (e) {}
+})();
+function muatKarakterPilihan(paksa) {
+  if (!window.Karakter) return Promise.resolve(false);
+  if (karakterSedangMuat) return karakterSedangMuat;
+  if (!paksa && Date.now() - karakterMuatTerakhir < 60 * 1000) return Promise.resolve(false);
+  karakterSedangMuat = (async () => {
+    try {
+      const res = await fetch(VERCEL_BACKEND_URL + '/getKarakter');
+      const data = await res.json();
+      if (data.result !== 'success' || !data.data || typeof data.data !== 'object' || Array.isArray(data.data)) return false;
+      karakterMuatTerakhir = Date.now();
+      const sebelum = JSON.stringify(Karakter.pilihan());
+      Karakter.setPilihan(data.data);
+      const sesudah = JSON.stringify(Karakter.pilihan());
+      try { localStorage.setItem(KARAKTER_LS, sesudah); } catch (e) {}
+      if (sebelum !== sesudah) { gambarUlangHalamanAktif(); return true; }
+      return false;
+    } catch (e) { return false; }
+    finally { karakterSedangMuat = null; }
+  })();
+  return karakterSedangMuat;
+}
+function gambarUlangHalamanAktif() {
+  const p = document.querySelector('.page.active');
+  const id = p ? p.id.replace('page-', '') : '';
+  if (id === 'home') renderHome();
+  else if (id === 'leaderboard') renderLeaderboard();
+  else if (id === 'profil') renderProfil();
+  else if (id === 'tim') renderTim();
+}
+
+// ----- Layar "Pilih karakter" -----
+let kPilih = null, kAwal = null, kSimpanJalan = false;
+function kTampilMsg(t, ok) {
+  const m = document.getElementById('kMsg');
+  m.textContent = t || '';
+  m.className = 'kmsg' + (t ? (ok ? ' ok' : ' err') : '');
+}
+function renderKarakterGrid() {
+  const n = Karakter.jumlah();
+  let html = '';
+  for (let i = 0; i < n; i++) {
+    const pemilik = Karakter.pemilik(i, nama);
+    html += `<button type="button" class="kopt${i === kPilih ? ' on' : ''}${pemilik ? ' taken' : ''}" data-i="${i}" ${pemilik ? 'disabled' : ''} onclick="pilihKarakterNo(${i})" aria-pressed="${i === kPilih}" aria-label="${escapeHtml(Karakter.namaIdx(i))}${pemilik ? ', dipakai ' + escapeHtml(pemilik) : ''}">
+      ${Karakter.tileIdx(i, 'biasa', null, 64, 'kt-opt')}
+      <small>${pemilik ? escapeHtml(pemilik) : escapeHtml(Karakter.namaIdx(i))}</small>
+    </button>`;
+  }
+  document.getElementById('kGrid').innerHTML = html;
+  renderKarakterPrev();
+}
+function renderKarakterPrev() {
+  document.getElementById('kPrev').innerHTML =
+    `<div class="kbig">${Karakter.besarIdx(kPilih, 'senang')}</div><div class="kname">${escapeHtml(Karakter.namaIdx(kPilih))}</div>`;
+  document.getElementById('kSimpan').disabled = kSimpanJalan || kPilih === kAwal;
+}
+function pilihKarakterNo(i) {
+  if (kSimpanJalan) return;
+  kPilih = i; kTampilMsg('');
+  document.querySelectorAll('#kGrid .kopt').forEach(b => {
+    const on = Number(b.dataset.i) === i;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+  renderKarakterPrev();
+}
+function bukaPilihKarakter() {
+  if (!window.Karakter || !Karakter.siap()) { alert('Karakter belum siap dimuat. Coba lagi sebentar.'); return; }
+  if (!getToken()) { sesiHabis(); return; }
+  kAwal = Karakter.index(nama); kPilih = kAwal; kSimpanJalan = false; kTampilMsg('');
+  const sudahPilih = Object.prototype.hasOwnProperty.call(Karakter.pilihan(), nama.trim().toLowerCase());
+  document.getElementById('kOtomatis').style.display = sudahPilih ? '' : 'none';
+  renderKarakterGrid();
+  document.getElementById('karakterSheet').style.display = 'block';
+  document.body.style.overflow = 'hidden';
+  // Segarkan daftar siapa yang sudah pakai karakter apa.
+  muatKarakterPilihan(true).then(berubah => {
+    if (berubah && document.getElementById('karakterSheet').style.display !== 'none') renderKarakterGrid();
+  });
+}
+function tutupPilihKarakter() {
+  document.getElementById('karakterSheet').style.display = 'none';
+  document.body.style.overflow = '';
+}
+async function kirimKarakter(nomorAtauNull) {
+  if (kSimpanJalan) return;
+  const token = getToken();
+  if (!token) { tutupPilihKarakter(); sesiHabis(); return; }
+  kSimpanJalan = true; kTampilMsg('Menyimpan…', true);
+  document.getElementById('kSimpan').disabled = true;
+  try {
+    const res = await fetch(VERCEL_BACKEND_URL + '/setKarakter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token, karakter: nomorAtauNull })
+    });
+    const data = await res.json();
+    if (data.code === 'UNAUTHORIZED') { tutupPilihKarakter(); sesiHabis(); return; }
+    if (data.result === 'success') {
+      const peta = Karakter.pilihan(), k = nama.trim().toLowerCase();
+      if (nomorAtauNull === null) delete peta[k]; else peta[k] = nomorAtauNull;
+      Karakter.setPilihan(peta);
+      try { localStorage.setItem(KARAKTER_LS, JSON.stringify(Karakter.pilihan())); } catch (e) {}
+      tutupPilihKarakter();
+      gambarUlangHalamanAktif();
+      return;
+    }
+    if (data.code === 'SUDAH_DIPAKAI') {
+      kTampilMsg(data.message || 'Karakter ini sudah dipakai teman. Pilih yang lain.', false);
+      await muatKarakterPilihan(true);
+      renderKarakterGrid();
+    } else {
+      kTampilMsg(data.message || 'Gagal menyimpan karakter. Coba lagi.', false);
+    }
+  } catch (e) {
+    kTampilMsg('Gagal menghubungi server. Cek internet lalu coba lagi.', false);
+  } finally {
+    kSimpanJalan = false;
+    if (document.getElementById('karakterSheet').style.display !== 'none') renderKarakterPrev();
+  }
+}
+function simpanKarakter() { if (kPilih !== null && kPilih !== kAwal) kirimKarakter(kPilih); }
+function kembaliOtomatis() { kirimKarakter(null); }
+
 function goPage(page) {
+  if (page === 'home' || page === 'leaderboard' || page === 'profil' || page === 'tim') muatKarakterPilihan();
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
@@ -774,6 +905,7 @@ async function gateVerifikasiPin() {
 // INIT
 window.addEventListener('DOMContentLoaded', () => {
   nama = localStorage.getItem('absensi_nama') || '';
+  muatKarakterPilihan();
   cekAppGate();
   updateCountdownCard();
   renderHome();

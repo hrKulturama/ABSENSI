@@ -338,6 +338,29 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); box-shadow
 .hr-emp-nama { font: 800 17px var(--font-body); }
 .hr-emp-stats { font-size: 14px; }
 
+/* ---------- Pilih karakter ---------- */
+.pbtn { display: grid; gap: 8px; }
+.ksheet { position: fixed; inset: 0; z-index: 400; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ksheet-in { max-width: 480px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
+@media (min-width: 521px) { .ksheet-in { border-left: 3px solid var(--ink); border-right: 3px solid var(--ink); background: var(--bg); } .ksheet { background: var(--yellow); } }
+.kprev { background: var(--pink); border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); text-align: center; padding: 14px 20px 0; position: relative; }
+.kbig { width: 150px; margin: 0 auto; animation: popin .35s cubic-bezier(.3,1.5,.5,1); }
+.kbig svg.kb { display: block; width: 100%; height: auto; }
+.kname { position: absolute; left: 14px; bottom: 12px; background: #fff; border: 2.5px solid var(--ink); border-radius: 12px; padding: 3px 12px; font: 800 17px var(--font-display); }
+.kgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; padding: 18px 16px 12px; flex: 1; align-content: start; }
+.kopt { background: none; border: 0; padding: 0; font-family: inherit; color: var(--ink); cursor: pointer; text-align: center; min-width: 0; transition: transform .15s cubic-bezier(.3,1.8,.5,1); }
+.kopt:active:not(:disabled) { transform: scale(.94); }
+.kopt .kt { width: 100% !important; height: auto !important; aspect-ratio: 1; display: block; border-radius: 18px; }
+.kopt small { display: block; margin-top: 4px; font-size: 12px; font-weight: 700; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kopt.on .kt { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); }
+.kopt.taken { cursor: default; }
+.kopt.taken .kt { opacity: .35; filter: grayscale(.6); border-style: dashed; }
+.kopt.taken small { color: var(--ink-soft); }
+.kfoot { position: sticky; bottom: 0; background: #fff; border-top: 3px solid var(--ink); padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; }
+.kmsg { font-size: 14px; font-weight: 700; text-align: center; }
+.kmsg:empty { display: none; }
+.kmsg.err { color: var(--danger-text); } .kmsg.ok { color: var(--mint-text); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

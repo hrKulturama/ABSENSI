@@ -19,8 +19,8 @@
      didownload & di-parse browser SEMUA orang di SETIAP buka app, walau
      sesi itu gak pernah nyentuh salah satu fiturnya. Sekarang dimuat on-demand
      lewat loadScriptOnce() di app.js, pas beneran dibutuhin doang. -->
-<link rel="stylesheet" href="style.css?v=56">
-<link rel="stylesheet" href="tema.css?v=56">
+<link rel="stylesheet" href="style.css?v=57">
+<link rel="stylesheet" href="tema.css?v=57">
 </head>
 <body>
 
@@ -93,6 +93,22 @@
 
       <button class="btn" id="izinBtnUtama" onclick="izinMinta()">Izinkan</button>
       <button class="btn btn-secondary" id="izinBtnLewati" onclick="izinTutup()">Nanti saja</button>
+    </div>
+  </div>
+</div>
+
+<div class="ksheet" id="karakterSheet" style="display:none" role="dialog" aria-modal="true" aria-label="Pilih karakter">
+  <div class="ksheet-in">
+    <div class="bar">
+      <button class="bk" onclick="tutupPilihKarakter()" aria-label="Tutup"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Pilih karakter</h2>
+    </div>
+    <div class="kprev" id="kPrev"></div>
+    <div class="kgrid" id="kGrid"></div>
+    <div class="kfoot">
+      <div id="kMsg" class="kmsg"></div>
+      <button class="btn" id="kSimpan" onclick="simpanKarakter()">Pakai karakter ini</button>
+      <button class="btn w s" id="kOtomatis" onclick="kembaliOtomatis()">Kembali ke karakter otomatis</button>
     </div>
   </div>
 </div>
@@ -285,7 +301,10 @@
       <div class="pinfo">
         <h2 id="profilNama">—</h2>
         <p id="profilSub"></p>
-        <button class="btn w s" onclick="document.getElementById('fotoInput').click()">Ganti foto</button>
+        <div class="pbtn">
+          <button class="btn w s" onclick="bukaPilihKarakter()">Ganti karakter</button>
+          <button class="btn w s" onclick="document.getElementById('fotoInput').click()">Ganti foto</button>
+        </div>
         <input type="file" id="fotoInput" accept="image/*" style="display:none" onchange="gantiProfilFoto(event)">
       </div>
     </div>
@@ -640,8 +659,8 @@
 
 </div><!-- /.app-shell -->
 
-<script src="karakter-data.js?v=56"></script>
-<script src="karakter.js?v=56"></script>
-<script src="app.js?v=56"></script>
+<script src="karakter-data.js?v=57"></script>
+<script src="karakter.js?v=57"></script>
+<script src="app.js?v=57"></script>
 </body>
 </html>

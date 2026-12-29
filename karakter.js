@@ -1,5 +1,5 @@
-/* Avatar karakter kartun. Tiap karyawan dapat 1 dari 60 karakter (dihitung dari namanya,
-   jadi sama di semua HP tanpa perlu data dari server). Ekspresi ikut status absen.
+/* Avatar karakter kartun. Tiap karyawan dapat 1 dari 60 karakter: pilihannya sendiri (disimpan di server,
+   lewat getKarakter/setKarakter) atau, kalau belum memilih, dihitung dari namanya (sama di semua HP). Ekspresi ikut status absen.
    Kalau karakter-data.js belum ke-load / gagal, semua fungsi balik ke inisial nama. */
 (function () {
   var D = window.KARAKTER_DATA, uid = 0;
@@ -15,7 +15,26 @@
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
     return h >>> 0;
   }
-  function index(nama) { return D ? hash(nama) % D.C.length : 0; }
+  // Pilihan karakter dari server: { "nama huruf kecil": nomor }. Yang belum memilih jatuh ke hash nama.
+  var PILIH = {};
+  function kunci(nama) { return String(nama || '').trim().toLowerCase(); }
+  function setPilihan(map) {
+    PILIH = {};
+    if (map && typeof map === 'object' && !Array.isArray(map)) {
+      for (var n in map) { var v = map[n]; if (typeof v === 'number' && v >= 0 && v === Math.floor(v)) PILIH[kunci(n)] = v; }
+    }
+  }
+  function pilihan() { var o = {}; for (var n in PILIH) o[n] = PILIH[n]; return o; }
+  function index(nama) {
+    if (!D) return 0;
+    var p = PILIH[kunci(nama)];
+    return (p != null && p < D.C.length) ? p : hash(nama) % D.C.length;
+  }
+  // Siapa (selain 'kecuali') yang sudah memilih karakter nomor i. Balik nama (huruf kapital di awal) atau ''.
+  function pemilik(i, kecuali) {
+    for (var n in PILIH) if (PILIH[n] === i && n !== kunci(kecuali)) return n.replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); });
+    return '';
+  }
 
   function face(i, mood, crop) {
     var c = D.C[i], F = D.F, mm = MOOD[mood] || MOOD.biasa, e = mm[0], m = mm[1], k = 'k' + (++uid) + '_';
@@ -39,6 +58,16 @@
     return '<span class="kt ' + (cls || '') + '" style="' + st + ';background:' + bg + '">' + face(index(nama), mood || 'biasa', true) + '</span>';
   }
 
+  // Versi per nomor karakter (dipakai layar "Pilih karakter").
+  function tileIdx(i, mood, warna, px, cls) {
+    if (!D) return '';
+    var st = 'width:' + px + 'px;height:' + px + 'px';
+    return '<span class="kt ' + (cls || '') + '" style="' + st + ';background:' + (warna || NETRAL_BG[i % NETRAL_BG.length]) + '">' + face(i, mood || 'biasa', true) + '</span>';
+  }
+  function besarIdx(i, mood) { return D ? face(i, mood || 'biasa', false) : ''; }
+  function namaIdx(i) { return D && D.C[i] ? D.C[i].n : ''; }
+  function jumlah() { return D ? D.C.length : 0; }
+
   // Dari hasil timStatus() / ringkasan hari ini -> mood + warna.
   function dariStatus(st) { return { mood: st.mood || 'biasa', warna: WARNA[st.kode] || WARNA.netral }; }
 
@@ -46,5 +75,5 @@
   function besar(nama, mood) { return D ? face(index(nama), mood || 'biasa', false) : ''; }
   function namaKarakter(nama) { return D ? D.C[index(nama)].n : ''; }
 
-  window.Karakter = { besar: besar, nama: namaKarakter, tile: tile, index: index, warna: WARNA, siap: function () { return !!D; }, dariStatus: dariStatus };
+  window.Karakter = { setPilihan: setPilihan, pilihan: pilihan, pemilik: pemilik, tileIdx: tileIdx, besarIdx: besarIdx, namaIdx: namaIdx, jumlah: jumlah, besar: besar, nama: namaKarakter, tile: tile, index: index, warna: WARNA, siap: function () { return !!D; }, dariStatus: dariStatus };
 })();
