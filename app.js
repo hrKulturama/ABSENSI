@@ -1697,21 +1697,148 @@ function kecilkanFotoProfil(src) {
   });
 }
 
+// --- Editor foto profil: geser (lokasi), zoom (ukuran), grid. Hasil = JPEG persegi 320px. ---
+const FotoCrop = { img: null, url: '', w: 0, h: 0, V: 0, s0: 1, zoom: 1, tx: 0, ty: 0, ptrs: new Map(), lastDist: 0 };
+
 function gantiProfilFoto(event) {
   const input = event.target;
   const file = input.files && input.files[0];
+  input.value = ''; // supaya foto yang sama bisa dipilih lagi
   if (!file) return;
-  const url = URL.createObjectURL(file);
-  kecilkanFotoProfil(url)
-    .then((dataUrl) => {
-      // Tampilkan dulu — jadi kelihatan walau penyimpanan HP penuh.
-      document.getElementById('profilFotoEl').innerHTML = '<img src="' + dataUrl + '">';
-      try { localStorage.setItem('absensi_foto', dataUrl); }
-      catch (e) { alert('Foto sudah tampil, tapi gagal disimpan di HP ini (penyimpanan penuh), jadi bisa hilang saat app ditutup.'); }
-    })
-    .catch(() => { alert('Foto ini tidak bisa diproses. Coba pilih foto lain (JPG atau PNG).'); })
-    .finally(() => { URL.revokeObjectURL(url); input.value = ''; });
+  bukaCropFoto(file);
 }
+
+function cropScale() { return FotoCrop.s0 * FotoCrop.zoom; }
+
+function cropClamp() {
+  const s = cropScale(), { V, w, h } = FotoCrop;
+  FotoCrop.tx = Math.min(0, Math.max(V - w * s, FotoCrop.tx));
+  FotoCrop.ty = Math.min(0, Math.max(V - h * s, FotoCrop.ty));
+}
+
+function cropRender() {
+  const s = cropScale(), el = document.getElementById('fotoCropImg');
+  el.style.width = (FotoCrop.w * s) + 'px';
+  el.style.height = (FotoCrop.h * s) + 'px';
+  el.style.transform = 'translate(' + FotoCrop.tx + 'px,' + FotoCrop.ty + 'px)';
+  document.getElementById('fotoCropZoom').value = FotoCrop.zoom;
+}
+
+// zoom ke nilai z, titik (fx,fy) di dalam frame tetap diam (biar zoom terasa natural)
+function cropSetZoom(z, fx, fy) {
+  const V = FotoCrop.V;
+  if (fx == null) { fx = V / 2; fy = V / 2; }
+  const s = cropScale();
+  const ix = (fx - FotoCrop.tx) / s, iy = (fy - FotoCrop.ty) / s;
+  FotoCrop.zoom = Math.min(4, Math.max(1, z));
+  const s2 = cropScale();
+  FotoCrop.tx = fx - ix * s2;
+  FotoCrop.ty = fy - iy * s2;
+  cropClamp(); cropRender();
+}
+
+function resetCropFoto() {
+  const { V, w, h } = FotoCrop;
+  FotoCrop.zoom = 1;
+  const s = cropScale();
+  FotoCrop.tx = (V - w * s) / 2;
+  FotoCrop.ty = (V - h * s) / 2;
+  cropClamp(); cropRender();
+}
+
+function cropUkurFrame() {
+  FotoCrop.V = document.getElementById('fotoCropFrame').clientWidth;
+  FotoCrop.s0 = FotoCrop.V / Math.min(FotoCrop.w, FotoCrop.h); // "cover": sisi terpendek pas frame
+}
+
+function bukaCropFoto(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    if (!img.naturalWidth || !img.naturalHeight) { URL.revokeObjectURL(url); alert('Foto ini tidak bisa diproses. Coba pilih foto lain (JPG atau PNG).'); return; }
+    Object.assign(FotoCrop, { img, url, w: img.naturalWidth, h: img.naturalHeight });
+    FotoCrop.ptrs.clear();
+    document.getElementById('fotoCropImg').src = url;
+    document.getElementById('fotoCropBackdrop').classList.add('active');
+    cropUkurFrame();
+    resetCropFoto();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); alert('Foto ini tidak bisa diproses. Coba pilih foto lain (JPG atau PNG).'); };
+  img.src = url;
+}
+
+function tutupCropFoto() {
+  document.getElementById('fotoCropBackdrop').classList.remove('active');
+  if (FotoCrop.url) URL.revokeObjectURL(FotoCrop.url);
+  FotoCrop.url = ''; FotoCrop.img = null; FotoCrop.ptrs.clear();
+  document.getElementById('fotoCropImg').removeAttribute('src');
+}
+
+function simpanCropFoto() {
+  if (!FotoCrop.img) return;
+  try {
+    const s = cropScale();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = FOTO_PROFIL_UKURAN;
+    const sx = -FotoCrop.tx / s, sy = -FotoCrop.ty / s, sisi = FotoCrop.V / s;
+    canvas.getContext('2d').drawImage(FotoCrop.img, sx, sy, sisi, sisi, 0, 0, FOTO_PROFIL_UKURAN, FOTO_PROFIL_UKURAN);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    // Tampilkan dulu — jadi kelihatan walau penyimpanan HP penuh.
+    document.getElementById('profilFotoEl').innerHTML = '<img src="' + dataUrl + '">';
+    tutupCropFoto();
+    try { localStorage.setItem('absensi_foto', dataUrl); }
+    catch (e) { alert('Foto sudah tampil, tapi gagal disimpan di HP ini (penyimpanan penuh), jadi bisa hilang saat app ditutup.'); }
+  } catch (e) {
+    alert('Foto ini tidak bisa diproses. Coba pilih foto lain (JPG atau PNG).');
+  }
+}
+
+(function pasangEventCropFoto() {
+  document.addEventListener('DOMContentLoaded', () => {
+    const frame = document.getElementById('fotoCropFrame');
+    if (!frame) return;
+    const posisi = (e) => { const r = frame.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    frame.addEventListener('pointerdown', (e) => {
+      frame.setPointerCapture(e.pointerId);
+      FotoCrop.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (FotoCrop.ptrs.size === 2) { const [a, b] = [...FotoCrop.ptrs.values()]; FotoCrop.lastDist = Math.hypot(a.x - b.x, a.y - b.y); }
+    });
+    frame.addEventListener('pointermove', (e) => {
+      const p = FotoCrop.ptrs.get(e.pointerId);
+      if (!p) return;
+      if (FotoCrop.ptrs.size === 1) {
+        FotoCrop.tx += e.clientX - p.x; FotoCrop.ty += e.clientY - p.y;
+        p.x = e.clientX; p.y = e.clientY;
+        cropClamp(); cropRender();
+      } else if (FotoCrop.ptrs.size === 2) {
+        p.x = e.clientX; p.y = e.clientY;
+        const [a, b] = [...FotoCrop.ptrs.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (FotoCrop.lastDist > 0) {
+          const r = frame.getBoundingClientRect();
+          cropSetZoom(FotoCrop.zoom * dist / FotoCrop.lastDist, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+        }
+        FotoCrop.lastDist = dist;
+      }
+    });
+    const lepas = (e) => { FotoCrop.ptrs.delete(e.pointerId); FotoCrop.lastDist = 0; };
+    frame.addEventListener('pointerup', lepas);
+    frame.addEventListener('pointercancel', lepas);
+    frame.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const pos = posisi(e);
+      cropSetZoom(FotoCrop.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), pos.x, pos.y);
+    }, { passive: false });
+    document.getElementById('fotoCropZoom').addEventListener('input', (e) => cropSetZoom(parseFloat(e.target.value)));
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('fotoCropBackdrop').classList.contains('active')) return;
+      cropUkurFrame(); resetCropFoto();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('fotoCropBackdrop').classList.contains('active')) tutupCropFoto();
+    });
+  });
+})();
 
 // =====================================================================
 // ===== MODE HR — dulunya file terpisah hr.html, sekarang jadi mode  ====

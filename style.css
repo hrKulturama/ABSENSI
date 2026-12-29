@@ -706,3 +706,44 @@
   .riwayat-toggle.open .riwayat-toggle-chevron { transform: rotate(180deg); }
   .riwayat-body { display: none; }
   .riwayat-toggle.open + .riwayat-body { display: block; }
+
+  /* ===== EDITOR FOTO PROFIL (crop: geser, zoom, grid) ===== */
+  .foto-crop-backdrop {
+    position: fixed; inset: 0; background: rgba(20,19,17,0.7); z-index: 1100;
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .foto-crop-backdrop.active { display: flex; }
+  .foto-crop-sheet {
+    background: var(--surface); border-radius: 24px; padding: 18px; width: min(100%, 380px);
+    max-height: 100%; overflow-y: auto; border: 1px solid var(--border);
+  }
+  .foto-crop-title { font-family: var(--font-display); font-size: 18px; font-weight: 800; color: var(--ink); margin-bottom: 12px; }
+  .foto-crop-frame {
+    position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: var(--radius-sm);
+    background: #1b1a17; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  }
+  .foto-crop-frame:active { cursor: grabbing; }
+  .foto-crop-frame img {
+    position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0;
+    pointer-events: none; -webkit-user-drag: none; user-select: none;
+  }
+  /* garis grid 3x3 (aturan sepertiga) */
+  .foto-crop-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(to right, transparent calc(33.333% - 0.5px), rgba(255,255,255,0.5) calc(33.333% - 0.5px), rgba(255,255,255,0.5) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px)),
+      linear-gradient(to right, transparent calc(66.666% - 0.5px), rgba(255,255,255,0.5) calc(66.666% - 0.5px), rgba(255,255,255,0.5) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px)),
+      linear-gradient(to bottom, transparent calc(33.333% - 0.5px), rgba(255,255,255,0.5) calc(33.333% - 0.5px), rgba(255,255,255,0.5) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px)),
+      linear-gradient(to bottom, transparent calc(66.666% - 0.5px), rgba(255,255,255,0.5) calc(66.666% - 0.5px), rgba(255,255,255,0.5) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px));
+  }
+  /* lingkaran = bagian yang kelihatan di foto profil bulat; di luarnya digelapkan */
+  .foto-crop-guide {
+    position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    box-shadow: 0 0 0 999px rgba(0,0,0,0.5); border: 2px solid rgba(255,255,255,0.9);
+  }
+  .foto-crop-hint { font-size: 12px; color: var(--ink-soft); text-align: center; margin: 10px 0 6px; font-weight: 600; }
+  .foto-crop-zoom { display: flex; align-items: center; gap: 10px; color: var(--ink-soft); font-weight: 800; font-size: 18px; }
+  .foto-crop-zoom input[type=range] { flex: 1; accent-color: var(--mint-deep); min-height: 32px; }
+  .foto-crop-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .foto-crop-actions .btn { flex: 1; margin-top: 0; padding: 13px 8px; }
+

@@ -19,7 +19,7 @@
      didownload & di-parse browser SEMUA orang di SETIAP buka app, walau
      sesi itu gak pernah nyentuh salah satu fiturnya. Sekarang dimuat on-demand
      lewat loadScriptOnce() di app.js, pas beneran dibutuhin doang. -->
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=52">
 </head>
 <body>
 
@@ -645,8 +645,32 @@
     </div>
   </div>
 
+  <!-- EDITOR FOTO PROFIL (geser = lokasi, zoom = ukuran, grid bantu posisi).
+       Di luar .page karena position:fixed di dalam .page ikut ter-transform (lihat catatan modal detail HR). -->
+  <div class="foto-crop-backdrop" id="fotoCropBackdrop" role="dialog" aria-modal="true" aria-labelledby="fotoCropTitle">
+    <div class="foto-crop-sheet">
+      <div class="foto-crop-title" id="fotoCropTitle">Atur foto profil</div>
+      <div class="foto-crop-frame" id="fotoCropFrame">
+        <img id="fotoCropImg" alt="" draggable="false">
+        <div class="foto-crop-grid"></div>
+        <div class="foto-crop-guide"></div>
+      </div>
+      <div class="foto-crop-hint">Geser foto buat atur lokasi. Cubit atau geser slider buat zoom.</div>
+      <div class="foto-crop-zoom">
+        <span aria-hidden="true">−</span>
+        <input type="range" id="fotoCropZoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom foto">
+        <span aria-hidden="true">+</span>
+      </div>
+      <div class="foto-crop-actions">
+        <button type="button" class="btn btn-secondary" onclick="tutupCropFoto()">Batal</button>
+        <button type="button" class="btn btn-outline" onclick="resetCropFoto()">Reset</button>
+        <button type="button" class="btn" onclick="simpanCropFoto()">Simpan</button>
+      </div>
+    </div>
+  </div>
+
 </div><!-- /.app-shell -->
 
-<script src="app.js"></script>
+<script src="app.js?v=52"></script>
 </body>
 </html>
