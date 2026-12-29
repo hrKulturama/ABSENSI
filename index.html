@@ -101,10 +101,6 @@
   <div class="nav-item" id="nav-leaderboard" onclick="goPage('leaderboard')">
     <span class="nav-icon">🏆</span><span class="nav-label">Papan</span>
   </div>
-  <!-- Cuma tampil buat role kreatif/hr/admin — diatur updateDashboardNav() di dashboard.js -->
-  <div class="nav-item" id="nav-dashboard" onclick="goPage('dashboard')" style="display:none">
-    <span class="nav-icon">📊</span><span class="nav-label">Dashboard</span>
-  </div>
   <div class="nav-item" id="nav-profil" onclick="goPage('profil')">
     <span class="nav-icon">👤</span><span class="nav-label">Profil</span>
   </div>
@@ -136,9 +132,6 @@
       <div class="action-card-sub">Tap buat check-in, check-out, atau ijin</div>
       <div class="action-card-emoji">📋</div>
     </div>
-
-    <!-- Kartu menu khusus role — diisi otomatis oleh terapkanRoleKeUI() -->
-    <div id="roleMenuWrap"></div>
 
     <div class="action-card purple" onclick="goPage('leaderboard')">
       <div class="action-card-title">Leaderboard</div>
@@ -306,36 +299,6 @@
   </div>
 </div>
 
-<!-- ===== DASHBOARD KONTEN (Kontrol Upload) — logika di dashboard.js ===== -->
-<div class="page" id="page-dashboard">
-  <div style="padding:0">
-    <div class="home-header">
-      <div>
-        <div class="home-eyebrow">Kontrol Upload</div>
-        <div class="home-title">Dashboard Konten</div>
-      </div>
-      <button type="button" class="badge-circle dash-refresh" id="dashRefresh" title="Tarik data terbaru" aria-label="Tarik data terbaru">↻</button>
-    </div>
-    <div class="home-sub" id="dashSync">Memuat…</div>
-
-    <div class="section-label">Tanggal</div>
-    <div class="scroll-x dash-week" id="dashWeek"></div>
-
-    <div class="dash-filters">
-      <div class="dash-chips" id="dashJenis" role="group" aria-label="Jenis konten"></div>
-      <div class="dash-chips" id="dashAkun" role="group" aria-label="Akun"></div>
-    </div>
-
-    <div class="dash-summary" id="dashSummary"></div>
-
-    <div class="dash-listhead">
-      <div class="section-label" id="dashListTitle">Konten</div>
-      <label class="dash-toggle" for="dashOnlyProblem"><input type="checkbox" id="dashOnlyProblem"> Belum beres aja</label>
-    </div>
-    <div id="dashRows"></div>
-  </div>
-</div>
-
 <!-- ===== PROFIL (+ RIWAYAT ABSENSI) ===== -->
 <div class="page" id="page-profil">
   <div style="padding:0">
@@ -386,8 +349,16 @@
     </div>
 
     <!-- Riwayat Absensi -->
-    <div class="section-label">Riwayat Absensi</div>
-    <div id="riwayatList"></div>
+    <!-- Card ini default MINIMIZE (cuma judul + chevron) supaya halaman Profil gak panjang
+         ke bawah. Ketuk judulnya untuk membuka/menutup — logika: toggleRiwayat() di app.js. -->
+    <div class="riwayat-toggle" id="riwayatToggle" role="button" tabindex="0" aria-expanded="false" aria-controls="riwayatBody" onclick="toggleRiwayat()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleRiwayat();}">
+      <span class="riwayat-toggle-title">Riwayat Absensi</span>
+      <span class="riwayat-toggle-meta" id="riwayatCount"></span>
+      <span class="riwayat-toggle-chevron">▾</span>
+    </div>
+    <div class="riwayat-body" id="riwayatBody">
+      <div id="riwayatList"></div>
+    </div>
 
     <div id="profilLoadingBox" class="loading-text" style="display:none"><span class="spinner-inline"></span>Memuat data...</div>
 
@@ -620,7 +591,26 @@
     </div>
   </div>
 
-  <!-- MODAL DETAIL ABSEN (foto, lokasi, status QR) -->
+</div>
+
+<!-- FAB "Laporan ke WA" — sengaja di LUAR semua .page (bukan nested di
+     page-hr-home) supaya position:fixed-nya gak kena rusak oleh animasi
+     transform di .page.active. Tampil/sembunyinya diatur CSS :has(),
+     lihat style.css. -->
+<!-- Kilatan kamera (dipicu JS di capturePhoto()) — sama kayak FAB WA di atas,
+     sengaja di LUAR .page (bukan nested di page-absen) supaya position:fixed-nya
+     gak kena rusak oleh animasi transform di .page.active. Defaultnya invisible
+     (opacity:0), jadi gak perlu diatur tampil/sembunyi kayak FAB. -->
+<div class="camera-flash" id="cameraFlash"></div>
+
+<button class="hr-fab-wa" id="hrFabWa" onclick="hrOpenLaporanWA()" title="Kirim laporan absensi ke WhatsApp">
+  <svg viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0012.04 2zm5.8 14.14c-.24.68-1.4 1.32-1.93 1.4-.5.08-1.11.11-1.79-.11a16.4 16.4 0 01-1.6-.59c-2.82-1.22-4.66-4.06-4.8-4.25-.14-.19-1.15-1.53-1.15-2.92 0-1.39.73-2.07.99-2.36.26-.28.57-.35.76-.35.19 0 .38 0 .55.01.18.01.42-.07.65.5.24.58.81 2 .88 2.15.07.14.12.31.02.5-.1.19-.15.31-.29.48-.14.17-.3.37-.43.5-.14.14-.29.29-.13.57.17.29.75 1.24 1.61 2 1.11.99 2.04 1.3 2.33 1.44.29.15.46.13.63-.07.17-.2.72-.83.91-1.12.19-.29.38-.24.63-.14.26.1 1.65.78 1.94.92.29.14.48.21.55.33.07.12.07.68-.17 1.35z"/></svg>
+</button>
+
+  <!-- MODAL DETAIL ABSEN (foto, lokasi, status QR)
+       WAJIB di luar .page: .page.active punya animation fill-mode "both" yang menyisakan transform,
+       dan elemen position:fixed di dalam elemen ber-transform jadi ikut ukuran halaman (bukan layar),
+       sehingga bottom-sheet-nya nyangkut jauh di bawah di halaman yang panjang (rekap bulanan). -->
   <div class="hr-modal-backdrop" id="hrAbsenModalBackdrop" onclick="if(event.target===this) hrCloseAbsenDetail()">
     <div class="hr-modal">
       <div class="hr-modal-top">
@@ -655,28 +645,8 @@
     </div>
   </div>
 
-</div>
-
-<!-- FAB "Laporan ke WA" — sengaja di LUAR semua .page (bukan nested di
-     page-hr-home) supaya position:fixed-nya gak kena rusak oleh animasi
-     transform di .page.active. Tampil/sembunyinya diatur CSS :has(),
-     lihat style.css. -->
-<!-- Kilatan kamera (dipicu JS di capturePhoto()) — sama kayak FAB WA di atas,
-     sengaja di LUAR .page (bukan nested di page-absen) supaya position:fixed-nya
-     gak kena rusak oleh animasi transform di .page.active. Defaultnya invisible
-     (opacity:0), jadi gak perlu diatur tampil/sembunyi kayak FAB. -->
-<div class="camera-flash" id="cameraFlash"></div>
-
-<button class="hr-fab-wa" id="hrFabWa" onclick="hrOpenLaporanWA()" title="Kirim laporan absensi ke WhatsApp">
-  <svg viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0012.04 2zm5.8 14.14c-.24.68-1.4 1.32-1.93 1.4-.5.08-1.11.11-1.79-.11a16.4 16.4 0 01-1.6-.59c-2.82-1.22-4.66-4.06-4.8-4.25-.14-.19-1.15-1.53-1.15-2.92 0-1.39.73-2.07.99-2.36.26-.28.57-.35.76-.35.19 0 .38 0 .55.01.18.01.42-.07.65.5.24.58.81 2 .88 2.15.07.14.12.31.02.5-.1.19-.15.31-.29.48-.14.17-.3.37-.43.5-.14.14-.29.29-.13.57.17.29.75 1.24 1.61 2 1.11.99 2.04 1.3 2.33 1.44.29.15.46.13.63-.07.17-.2.72-.83.91-1.12.19-.29.38-.24.63-.14.26.1 1.65.78 1.94.92.29.14.48.21.55.33.07.12.07.68-.17 1.35z"/></svg>
-</button>
-
-<!-- Toast Dashboard — di luar .page biar position:fixed gak kena transform animasi -->
-<div class="dash-toast" id="dashToast" role="status" style="display:none"></div>
-
 </div><!-- /.app-shell -->
 
 <script src="app.js"></script>
-<script src="dashboard.js"></script>
 </body>
 </html>

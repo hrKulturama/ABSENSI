@@ -129,7 +129,6 @@ function goPage(page) {
   if (page === 'absen') initAbsenPage();
   if (page === 'leaderboard') renderLeaderboard();
   if (page === 'profil') renderProfil();
-  if (page === 'dashboard' && typeof window.renderDashboard === 'function') window.renderDashboard(); // dashboard.js
   window.scrollTo(0, 0);
 }
 
@@ -425,7 +424,6 @@ function tampilkanKartuDaftar() {
 function bukaGerbangApp() {
   sessionStorage.setItem('app_gate_unlocked', '1');
   document.getElementById('appGate').classList.remove('active');
-  terapkanRoleKeUI();
   cekIzinPertama();
 }
 
@@ -635,56 +633,10 @@ async function gateVerifikasiPin() {
 }
 
 
-// =====================================================================
-// ===== MENU KHUSUS ROLE ==============================================
-// =====================================================================
-// Kartu menu role cuma muncul kalau role-nya cocok. Ini soal TAMPILAN —
-// pengamanan sebenarnya tetap di server (setiap endpoint role dicek ulang
-// pakai token), jadi menu yang disembunyikan bukan satu-satunya penghalang.
-
-// Halaman Kreatif dilayani dari folder terpisah di domain yang sama.
-// Karena satu domain, token login tetap terbaca di sana.
-// Kreatif & Produksi sekarang satu folder sama app ini — otomatis masuk
-// cakupan PWA yang ke-install, gak ada lagi resiko "kelempar" ke browser.
-const MENU_ROLE = {
-  kreatif:  { emoji: '🎨', judul: 'Report Kreatif',  sub: 'Insight platform & progres konten harian', file: 'kreatif.html' },
-  produksi: { emoji: '🏭', judul: 'Report Produksi', sub: 'Isi dan lihat laporan tugas tim Produksi', file: 'produksi.html' }
-};
-
-function terapkanRoleKeUI() {
-  // Tab "Dashboard" (dashboard.js) ikut role juga — dipanggil paling atas biar gak kelewat early-return di bawah.
-  if (typeof window.updateDashboardNav === 'function') window.updateDashboardNav();
-
-  const wrap = document.getElementById('roleMenuWrap');
-  if (!wrap) return;
-
-  const role = getRole();
-  wrap.innerHTML = '';
-
-  // HR bisa masuk ke semua menu role; role lain cuma menunya sendiri.
-  // HR & admin = superuser, lihat semua menu role. Yang lain cuma menunya sendiri.
-  const boleh = isSuperuserRole(role) ? Object.keys(MENU_ROLE) : (MENU_ROLE[role] ? [role] : []);
-  if (!boleh.length) return;
-
-  boleh.forEach(r => {
-    const m = MENU_ROLE[r];
-    const el = document.createElement('div');
-    el.className = 'action-card mint';
-    el.onclick = () => { window.location.href = m.file; };
-    el.innerHTML =
-      '<div class="action-card-title">' + m.judul + '</div>' +
-      '<div class="action-card-sub">' + m.sub + '</div>' +
-      '<div class="action-card-emoji">' + m.emoji + '</div>';
-    wrap.appendChild(el);
-  });
-}
-
-
 // INIT
 window.addEventListener('DOMContentLoaded', () => {
   nama = localStorage.getItem('absensi_nama') || '';
   cekAppGate();
-  terapkanRoleKeUI();
   updateCountdownCard();
   renderHome();
   initAbsenPage();
@@ -1170,6 +1122,12 @@ async function renderProfil() {
   document.getElementById('profilNama').textContent = savedNama;
   const fotoEl = document.getElementById('profilFotoEl');
   if (savedFoto) { fotoEl.innerHTML = '<img src="' + savedFoto + '">'; } else { fotoEl.textContent = '👤'; }
+  if (savedFoto && savedFoto.length > FOTO_PROFIL_BATAS_CHAR) {
+    kecilkanFotoProfil(savedFoto).then((kecil) => {
+      try { localStorage.setItem('absensi_foto', kecil); } catch (e) { /* biarkan apa adanya */ }
+      fotoEl.innerHTML = '<img src="' + kecil + '">';
+    }).catch(() => {});
+  }
 
   if (savedNama === '—') {
     document.getElementById('riwayatList').innerHTML = '<div class="riwayat-empty">Daftarkan HP dulu di menu Absensi.</div>';
@@ -1210,7 +1168,9 @@ async function renderProfil() {
 
 function renderRiwayat(absensi) {
   const container = document.getElementById('riwayatList');
+  const hitungEl = document.getElementById('riwayatCount');
   if (!absensi.length) {
+    if (hitungEl) hitungEl.textContent = '';
     container.innerHTML = '<div class="card"><div class="riwayat-empty">Belum ada absensi bulan ini.</div></div>';
     return;
   }
@@ -1221,6 +1181,8 @@ function renderRiwayat(absensi) {
     if (!byDate.has(row.tanggal)) byDate.set(row.tanggal, []);
     byDate.get(row.tanggal).push(row);
   });
+
+  if (hitungEl) hitungEl.textContent = byDate.size + ' hari';
 
   const dayNames = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
   const now = new Date();
@@ -1267,6 +1229,14 @@ function renderRiwayat(absensi) {
       </div>
     </div>`;
   }).join('');
+}
+
+// Card "Riwayat Absensi" di Profil: default minimize, ketuk judulnya untuk buka/tutup.
+function toggleRiwayat() {
+  const t = document.getElementById('riwayatToggle');
+  if (!t) return;
+  const terbuka = t.classList.toggle('open');
+  t.setAttribute('aria-expanded', terbuka ? 'true' : 'false');
 }
 
 function escapeHtml(str) {
@@ -1700,15 +1670,47 @@ async function renderLeaderboard() {
   }).join('') : '';
 }
 
+// Foto profil disimpan di localStorage (per HP). Foto asli dari kamera HP itu 3-10 MB,
+// jadi kalau disimpan mentah (base64) langsung melebihi kuota localStorage (~5 MB):
+// setItem melempar error di dalam callback, baris yang menampilkan foto gak pernah jalan,
+// dan fotonya "gak muncul" tanpa pesan apa pun. Makanya sekarang dikecilkan dulu
+// (crop tengah, kotak 320px, JPEG) jadi cuma puluhan KB, dan error penyimpanan ditangani.
+const FOTO_PROFIL_UKURAN = 320;
+const FOTO_PROFIL_BATAS_CHAR = 400000; // di atas ini dianggap foto lama yang kegedean
+
+function kecilkanFotoProfil(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const sisi = Math.min(img.naturalWidth, img.naturalHeight);
+        if (!sisi) { reject(new Error('foto kosong')); return; }
+        const sx = (img.naturalWidth - sisi) / 2, sy = (img.naturalHeight - sisi) / 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = FOTO_PROFIL_UKURAN;
+        canvas.getContext('2d').drawImage(img, sx, sy, sisi, sisi, 0, 0, FOTO_PROFIL_UKURAN, FOTO_PROFIL_UKURAN);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => reject(new Error('format foto tidak didukung'));
+    img.src = src;
+  });
+}
+
 function gantiProfilFoto(event) {
-  const file = event.target.files[0];
+  const input = event.target;
+  const file = input.files && input.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    localStorage.setItem('absensi_foto', e.target.result);
-    document.getElementById('profilFotoEl').innerHTML = '<img src="' + e.target.result + '">';
-  };
-  reader.readAsDataURL(file);
+  const url = URL.createObjectURL(file);
+  kecilkanFotoProfil(url)
+    .then((dataUrl) => {
+      // Tampilkan dulu — jadi kelihatan walau penyimpanan HP penuh.
+      document.getElementById('profilFotoEl').innerHTML = '<img src="' + dataUrl + '">';
+      try { localStorage.setItem('absensi_foto', dataUrl); }
+      catch (e) { alert('Foto sudah tampil, tapi gagal disimpan di HP ini (penyimpanan penuh), jadi bisa hilang saat app ditutup.'); }
+    })
+    .catch(() => { alert('Foto ini tidak bisa diproses. Coba pilih foto lain (JPG atau PNG).'); })
+    .finally(() => { URL.revokeObjectURL(url); input.value = ''; });
 }
 
 // =====================================================================
