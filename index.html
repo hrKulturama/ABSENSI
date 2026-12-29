@@ -19,8 +19,8 @@
      didownload & di-parse browser SEMUA orang di SETIAP buka app, walau
      sesi itu gak pernah nyentuh salah satu fiturnya. Sekarang dimuat on-demand
      lewat loadScriptOnce() di app.js, pas beneran dibutuhin doang. -->
-<link rel="stylesheet" href="style.css?v=54">
-<link rel="stylesheet" href="tema.css?v=54">
+<link rel="stylesheet" href="style.css?v=55">
+<link rel="stylesheet" href="tema.css?v=55">
 </head>
 <body>
 
@@ -43,12 +43,17 @@
       <button class="btn" onclick="gateDaftarDevice()">Daftarkan HP Ini</button>
     </div>
 
-    <div class="card" id="gateCardLogin" style="display:none">
-      <p class="info-text" id="gateWelcomeText">Selamat datang!</p>
-      <input type="password" id="gatePinLogin" placeholder="Masukkan PIN" inputmode="numeric" maxlength="4"
-        onkeydown="if(event.key==='Enter') gateVerifikasiPin()">
-      <div id="gateLoginErrorBox"></div>
-      <button class="btn" onclick="gateVerifikasiPin()">Masuk</button>
+    <div id="gateCardLogin" class="pinscr" style="display:none">
+      <div class="pin-char" id="gatePinChar"></div>
+      <div class="panel pin-box">
+        <h2 id="gateWelcomeText">Halo!</h2>
+        <p>Masukkan PIN</p>
+        <div class="pin-dots" id="gatePinDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <input type="password" id="gatePinLogin" class="pin-real" placeholder="PIN" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN"
+          oninput="gatePinSinkron()" onkeydown="if(event.key==='Enter') gatePinKirim()">
+        <div id="gateLoginErrorBox"></div>
+      </div>
+      <div class="keypad" id="gateKeypad"><button type="button" onclick="gatePinKey('1')">1</button><button type="button" onclick="gatePinKey('2')">2</button><button type="button" onclick="gatePinKey('3')">3</button><button type="button" onclick="gatePinKey('4')">4</button><button type="button" onclick="gatePinKey('5')">5</button><button type="button" onclick="gatePinKey('6')">6</button><button type="button" onclick="gatePinKey('7')">7</button><button type="button" onclick="gatePinKey('8')">8</button><button type="button" onclick="gatePinKey('9')">9</button><span></span><button type="button" onclick="gatePinKey('0')">0</button><button type="button" onclick="gatePinKey('del')" aria-label="Hapus"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></div>
     </div>
   </div>
 </div>
@@ -143,12 +148,13 @@
 
 <!-- ===== ABSEN ===== -->
 <div class="page" id="page-absen">
-  <div style="padding:0">
-    <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px">
-      <div onclick="goPage('home')" style="cursor:pointer; font-size:20px; width:34px; height:34px; border-radius:50%; background:var(--surface); border:1.5px solid var(--border); display:flex; align-items:center; justify-content:center; flex-shrink:0">←</div>
-      <h2 style="margin:0; flex:1; text-align:center">📋 Absensi</h2>
-      <div style="width:34px; flex-shrink:0"></div>
+  <div class="absen-in">
+    <div class="bar">
+      <button class="bk" onclick="goPage('home')" aria-label="Kembali"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2 id="absenJudul">Absensi</h2>
+      <span class="stepn" id="absenStepN"></span>
     </div>
+    <div class="stepbar" id="absenStepBar" style="display:none"><i></i><i></i><i></i></div>
     <div class="step active" id="step1register">
       <div class="card">
         <p class="info-text">HP ini belum terdaftar.<br>Pilih nama dan buat PIN kamu.</p>
@@ -235,6 +241,7 @@
     </div>
     <div class="step" id="step6">
       <div class="card" style="text-align:center; padding:32px 20px">
+        <div class="final-char" id="finalChar"></div>
         <div style="font-size:48px; margin-bottom:12px" id="finalEmoji">✅</div>
         <div class="status-box status-ok" id="finalStatus">Absensi berhasil!</div>
         <button class="btn" style="margin-top:16px" onclick="goPage('home')">Kembali ke Home</button>
@@ -374,14 +381,24 @@
 
   <!-- HOME HR: card Hari Ini + Rekap Bulanan -->
   <div class="page" id="page-hr-home">
-    <div class="hr-top-bar">
-      <h1>Dashboard HR</h1>
-      <button class="hr-exit-btn" onclick="keluarModeHR()">← Kembali</button>
-      <button class="hr-logout-btn" onclick="hrLogout()">Keluar</button>
+    <div class="hr-head">
+      <div class="bar">
+        <button class="bk" onclick="keluarModeHR()" aria-label="Kembali"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h2>Mode HR</h2>
+        <span class="stepn" id="hrJam"></span>
+      </div>
+      <div class="tabs" role="tablist">
+        <button type="button" class="on" id="hrTabHari" onclick="hrTab('hari')">Hari ini</button>
+        <button type="button" id="hrTabRekap" onclick="hrTab('rekap')">Rekap</button>
+        <button type="button" onclick="hrGoToKaryawan()">Karyawan</button>
+        <button type="button" onclick="hrGoToPayroll()">Payroll</button>
+      </div>
     </div>
+    <div class="in hr-in">
 
     <div class="card" id="hrCardHariIni">
       <div class="card-title">📅 Hari Ini <span class="muted" id="hrHariIniLabel"></span></div>
+      <div class="hr-split" id="hrSplit"></div>
       <div id="hrHariIniLoading" class="loading-text"><span class="spinner-inline"></span>Memuat data...</div>
       <div id="hrHariIniErrorBox"></div>
       <div id="hrHariIniList"></div>
@@ -389,7 +406,7 @@
 
     <div class="card" id="hrCardBulanan">
       <div class="card-title">🗓️ Rekap Bulanan
-        <span class="muted"><button class="hr-exit-btn" style="font-size:12.5px" onclick="hrGoToKaryawan()">🔑 Kelola Karyawan</button> <button class="hr-exit-btn" style="font-size:12.5px" onclick="hrGoToPayroll()">💰 Payroll</button> <button class="hr-exit-btn" style="font-size:12.5px" onclick="hrHitungUlangSemuaSkor(this)">🔄 Hitung Ulang Skor</button></span>
+        <span class="muted"><button class="hr-exit-btn" style="font-size:12.5px" onclick="hrHitungUlangSemuaSkor(this)">🔄 Hitung Ulang Skor</button></span>
       </div>
       <div class="hr-filter-row">
         <select id="hrFilterBulan"></select>
@@ -405,6 +422,8 @@
       <div id="hrListLoadingBox" class="loading-text" style="display:none"><span class="spinner-inline"></span>Memuat data...</div>
       <div id="hrListErrorBox"></div>
       <div id="hrEmpList" style="margin-top:6px"></div>
+    </div>
+    <button class="btn s r" onclick="hrLogout()">Keluar dari Mode HR</button>
     </div>
   </div>
 
@@ -621,8 +640,8 @@
 
 </div><!-- /.app-shell -->
 
-<script src="karakter-data.js?v=54"></script>
-<script src="karakter.js?v=54"></script>
-<script src="app.js?v=54"></script>
+<script src="karakter-data.js?v=55"></script>
+<script src="karakter.js?v=55"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>

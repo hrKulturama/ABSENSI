@@ -501,13 +501,17 @@ function cekAppGate() {
 function tampilkanKartuLogin(namaTersimpan) {
   document.getElementById('gateCardLogin').style.display = 'block';
   document.getElementById('gateCardRegister').style.display = 'none';
-  document.getElementById('gateWelcomeText').textContent = 'Selamat datang, ' + namaTersimpan + '! 👋';
+  document.getElementById('appGate').classList.add('gate-login');
+  document.getElementById('gateWelcomeText').textContent = 'Halo, ' + namaTersimpan;
+  document.getElementById('gatePinChar').innerHTML = (window.Karakter && Karakter.besar) ? Karakter.besar(namaTersimpan, 'biasa') : '';
   document.getElementById('gatePinLogin').value = '';
+  gatePinSinkron();
 }
 
 function tampilkanKartuDaftar() {
   document.getElementById('gateCardRegister').style.display = 'block';
   document.getElementById('gateCardLogin').style.display = 'none';
+  document.getElementById('appGate').classList.remove('gate-login');
   if (!daftarNamaCache) muatDaftarNama();
 }
 
@@ -684,9 +688,53 @@ async function gateDaftarDevice() {
   }
 }
 
+// --- Keypad PIN di layar (menulis ke input #gatePinLogin, logika login tetap sama) ---
+let gatePinSibuk = false;
+function gatePinSinkron() {
+  const inp = document.getElementById('gatePinLogin');
+  const v = (inp.value || '').replace(/\D/g, '').slice(0, 4);
+  if (inp.value !== v) inp.value = v;
+  document.querySelectorAll('#gatePinDots i').forEach((d, i) => d.classList.toggle('on', i < v.length));
+  if (v.length === 4) setTimeout(gatePinKirim, 140);
+}
+function gatePinKey(k) {
+  const inp = document.getElementById('gatePinLogin');
+  if (k === 'del') inp.value = inp.value.slice(0, -1);
+  else if (inp.value.length < 4) inp.value += k;
+  gatePinSinkron();
+}
+async function gatePinKirim() {
+  if (gatePinSibuk) return;
+  const inp = document.getElementById('gatePinLogin');
+  if (!/^\d{4}$/.test((inp.value || '').trim())) return;
+  gatePinSibuk = true;
+  document.getElementById('gateCardLogin').classList.add('sibuk');
+  try { await gateVerifikasiPin(); }
+  finally {
+    gatePinSibuk = false;
+    document.getElementById('gateCardLogin').classList.remove('sibuk');
+    // Masih di layar PIN = gagal. Kosongkan supaya bisa ketik ulang.
+    if (document.getElementById('appGate').classList.contains('active') && document.getElementById('gateCardLogin').style.display !== 'none') {
+      inp.value = '';
+      gatePinSinkron();
+      const d = document.getElementById('gatePinDots');
+      d.classList.remove('goyang'); void d.offsetWidth; d.classList.add('goyang');
+    }
+  }
+}
+// Ketik pakai keyboard fisik (laptop) tanpa harus fokus ke input.
+document.addEventListener('keydown', e => {
+  const gate = document.getElementById('appGate');
+  if (!gate || !gate.classList.contains('active')) return;
+  if (document.getElementById('gateCardLogin').style.display === 'none') return;
+  if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (/^\d$/.test(e.key)) gatePinKey(e.key);
+  else if (e.key === 'Backspace') gatePinKey('del');
+});
+
 // --- LOGIN: PIN dicek di server, dapat token baru ---
 async function gateVerifikasiPin() {
-  const btn = event && event.target ? event.target : null;
+  const btn = (typeof event !== 'undefined' && event && event.target && event.target.classList && event.target.classList.contains('btn')) ? event.target : null;
   const pinInput = document.getElementById('gatePinLogin').value.trim();
   const savedNama = localStorage.getItem('absensi_nama');
   const err = document.getElementById('gateLoginErrorBox');
@@ -978,6 +1026,31 @@ function initAbsenPage() {
 function showAbsenStep(id) {
   document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
   document.getElementById('step' + id).classList.add('active');
+  perbaruiBarAbsen(String(id));
+}
+// Judul + bar langkah di atas halaman absen: 1/3 verifikasi (keterangan/QR/GPS), 2/3 foto, 3/3 selesai.
+function perbaruiBarAbsen(id) {
+  const bar = document.getElementById('absenStepBar');
+  const n = document.getElementById('absenStepN');
+  const judul = document.getElementById('absenJudul');
+  if (!bar || !n || !judul) return;
+  let seg = 0;
+  if (['2b', '2c', '3', '4'].includes(id)) seg = 1; else if (id === '5') seg = 2; else if (id === '6') seg = 3;
+  if (seg) {
+    judul.textContent = seg === 3 ? 'Selesai' : (jenisAbsen || 'Absensi');
+    n.textContent = seg + '/3';
+    bar.style.display = 'grid';
+    bar.querySelectorAll('i').forEach((s, i) => s.classList.toggle('on', i < seg));
+  } else {
+    judul.textContent = 'Absensi';
+    n.textContent = '';
+    bar.style.display = 'none';
+  }
+  if (id === '6') {
+    const e = (document.getElementById('finalEmoji').textContent || '').trim();
+    const mood = e === '❌' ? 'kaget' : e === '🤒' ? 'sakit' : 'sip';
+    document.getElementById('finalChar').innerHTML = (window.Karakter && Karakter.besar) ? Karakter.besar(nama, mood) : '';
+  }
 }
 // Login/daftar sekarang cuma ada SATU pintu: app gate di awal app.
 // Dua fungsi ini dulu punya jalur PIN sendiri yang dicek di HP — itu sudah
@@ -2079,7 +2152,18 @@ function hrEnsureInit() {
 function hrGoPage(id) {
   document.querySelectorAll('#page-hr-root .page').forEach(p => p.classList.remove('active'));
   document.getElementById('page-hr-' + id).classList.add('active');
+  if (id === 'home') hrTab(hrTabAktif);
   window.scrollTo(0, 0);
+}
+// Tab di header Mode HR: "Hari ini" dan "Rekap" bergantian di halaman yang sama;
+// "Karyawan" dan "Payroll" membuka halamannya sendiri (fungsi lama).
+let hrTabAktif = 'hari';
+function hrTab(which) {
+  hrTabAktif = which === 'rekap' ? 'rekap' : 'hari';
+  document.getElementById('hrCardHariIni').style.display = hrTabAktif === 'hari' ? '' : 'none';
+  document.getElementById('hrCardBulanan').style.display = hrTabAktif === 'rekap' ? '' : 'none';
+  document.getElementById('hrTabHari').classList.toggle('on', hrTabAktif === 'hari');
+  document.getElementById('hrTabRekap').classList.toggle('on', hrTabAktif === 'rekap');
 }
 
 // ===== GATE =====
@@ -2225,23 +2309,49 @@ function hrStatusHariIni(absensiHariIni) {
   return { cls: 'warn', text: 'Belum absen' };
 }
 
+const HR_GRUP = [
+  { kode: 'belum', judul: 'Belum absen', warna: '#fff1d0' },
+  { kode: 'tepat', judul: 'Tepat waktu', warna: '#8fd694' },
+  { kode: 'telat', judul: 'Telat', warna: '#ff8a5c' },
+  { kode: 'ijin', judul: 'Ijin', warna: '#b9a5f2' },
+  { kode: 'dinas', judul: 'Dinas', warna: '#4fb8a8' },
+  { kode: 'sakit', judul: 'Tidak masuk / sakit', warna: '#7cc6fe' }
+];
+
 function hrRenderHariIni() {
   const container = document.getElementById('hrHariIniList');
+  const split = document.getElementById('hrSplit');
+  const jam = document.getElementById('hrJam');
+  if (jam) { const n = new Date(); jam.textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); }
   if (!hrTodayCache.length) {
+    if (split) split.innerHTML = '';
     container.innerHTML = '<div class="riwayat-empty">Tidak ada data karyawan.</div>';
     return;
   }
   const sorted = [...hrTodayCache].sort((a, b) => a.nama.localeCompare(b.nama));
-  container.innerHTML = sorted.map(emp => {
-    const st = hrStatusHariIni(emp.absensi);
-    return `<div class="hr-emp-item" onclick="hrOpenDetailFromToday('${escapeHtml(emp.nama)}')">
-      <div class="hr-emp-avatar">${avatarKarakter(emp.nama, timStatus(emp.absensi || []), 42, 'kt-hr')}</div>
+  const grup = {};
+  sorted.forEach(emp => {
+    const ts = timStatus(emp.absensi || []);
+    const k = ts.dasar || ts.kode;
+    (grup[k] = grup[k] || []).push({ emp, ts });
+  });
+  if (split) {
+    split.innerHTML = HR_GRUP.filter(g => (grup[g.kode] || []).length)
+      .map(g => `<span style="flex:${grup[g.kode].length};background:${g.warna}" title="${g.judul}">${grup[g.kode].length}</span>`).join('');
+  }
+  container.innerHTML = HR_GRUP.filter(g => (grup[g.kode] || []).length).map(g => {
+    const rows = grup[g.kode].map(({ emp, ts }) => {
+      const st = hrStatusHariIni(emp.absensi);
+      return `<div class="hr-emp-item" onclick="hrOpenDetailFromToday('${escapeHtml(emp.nama)}')">
+      <div class="hr-emp-avatar">${avatarKarakter(emp.nama, ts, 52, 'kt-hr')}</div>
       <div class="hr-emp-info">
         <div class="hr-emp-nama">${escapeHtml(emp.nama)}</div>
         <div class="hr-emp-stats"><span class="${st.cls}">${st.text}</span></div>
       </div>
       <div class="hr-emp-arrow">›</div>
     </div>`;
+    }).join('');
+    return `<div class="hr-grup"><div class="h"><h3>${g.judul}</h3><span>${grup[g.kode].length} orang</span></div>${rows}</div>`;
   }).join('');
 }
 
